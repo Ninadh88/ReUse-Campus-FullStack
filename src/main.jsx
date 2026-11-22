@@ -1,11 +1,12 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
+import { BrowserRouter, useNavigate, useLocation } from "react-router-dom";
 import {
   Search, Plus, BookOpen, Calculator, Laptop, Armchair, Shirt, Package,
   Heart, ArrowLeftRight, HandHeart, Clock3, LayoutDashboard, ShoppingBag,
   UserRound, SlidersHorizontal, X, MapPin, Check, ChevronDown, Sparkles,
-  Menu, Leaf, ArrowUpRight, CalendarDays, CircleCheck, MessageCircle, LogOut,
-  LockKeyhole, Mail, User, RefreshCw
+  Bell, Menu, Leaf, ArrowUpRight, CalendarDays, CircleCheck, MessageCircle, LogOut,
+  LockKeyhole, Mail, User, RefreshCw, Phone, Handshake, Flag, Bookmark, Trash2, Pencil, Settings
 } from "lucide-react";
 import "./styles.css";
 
@@ -28,19 +29,51 @@ async function api(path, {token, ...options}={}) {
   if (!response.ok) throw new Error(data.error || "Request failed.");
   return data;
 }
+
 function normalizeItem(raw) {
-  return {...raw, mode:modeFromApi(raw.mode), condition:conditionFromApi(raw.condition), owner:raw.owner?.name || "Student", initials:initials(raw.owner?.name), posted:relativeDate(raw.createdAt), tone:toneFor(raw.id), emoji:emojiFor(raw), location:raw.location || "SRM AP Campus", status:raw.status === "AVAILABLE" ? "Available" : raw.status, price:Number(raw.price || 0)};
+  return {
+    ...raw,
+    mode: modeFromApi(raw.mode),
+    condition: conditionFromApi(raw.condition),
+    owner: raw.owner?.name || "Student",
+    ownerId: raw.owner?.id || raw.ownerId || "",
+    ownerPhone: raw.owner?.phone || "",
+    initials: initials(raw.owner?.name),
+    posted: relativeDate(raw.createdAt),
+    tone: toneFor(raw.id),
+    emoji: emojiFor(raw),
+    location: raw.location || "SRM AP Campus",
+    status: raw.status === "AVAILABLE" ? "Available" : raw.status,
+    price: Number(raw.price || 0),
+    imageUrls: raw.imageUrls?.length
+      ? raw.imageUrls
+      : raw.imageUrl
+        ? [raw.imageUrl]
+        : []
+  };
 }
+
 function normalizeRequest(r) {
   return {id:r.id,itemId:r.itemId,itemTitle:r.item?.title || "Item",requestType:modeFromApi(r.type),status:r.status[0]+r.status.slice(1).toLowerCase(),owner:r.owner?.name || "Student",requester:r.requester?.name || "Student",date:new Date(r.createdAt).toLocaleDateString("en-IN"),isMine:r.requesterId === r.requester?.id};
 }
 
 function App() {
+  const navigate = useNavigate();
+  const location = useLocation();
   const [token,setToken] = useState(()=>localStorage.getItem("reuse-token") || "");
   const [user,setUser] = useState(()=>{try{return JSON.parse(localStorage.getItem("reuse-user"))}catch{return null}});
   const [authMode,setAuthMode] = useState("login");
   const [items,setItems] = useState([]);
+  const [favorites, setFavorites] = useState([]);
+  const [savedSearches, setSavedSearches] = useState([]);
+  const [saveSearchModal, setSaveSearchModal] = useState(false);
+  const [editingSearch, setEditingSearch] = useState(null);
   const [profileOpen, setProfileOpen] = useState(false);
+  const [notifications, setNotifications] = useState([]);
+  const [unreadCount, setUnreadCount] = useState(0);
+  const [notificationOpen, setNotificationOpen] = useState(false);
+  const notificationWrapRef = useRef(null);
+  const profileWrapRef = useRef(null);
   const [profileModal, setProfileModal] = useState(null);
   const [mineItems,setMineItems] = useState([]);
   const [requests,setRequests] = useState({sent:[],received:[]});
@@ -51,27 +84,67 @@ function App() {
   const [mode,setMode] = useState("All ways to reuse");
   const [sort,setSort] = useState("recent");
   const [modal,setModal] = useState(null);
+  const [reportTarget, setReportTarget] = useState(null);
   const [selected,setSelected] = useState(null);
+  const [sellerProfileId, setSellerProfileId] = useState(null);
+  const [sellerProfile, setSellerProfile] = useState(null);
+  const [sellerProfileLoading, setSellerProfileLoading] = useState(false);
+  useEffect(() => {
+  const match = location.pathname.match(/^\/seller\/([^/]+)\/?$/);
+
+  if (match) {
+    setSellerProfileId(decodeURIComponent(match[1]));
+  } else {
+    setSellerProfileId(null);
+    setSellerProfile(null);
+  }
+}, [location.pathname]);
   const [toast,setToast] = useState("");
   const [error,setError] = useState("");
   const [busy,setBusy] = useState(false);
   const [mobileMenu,setMobileMenu] = useState(false);
   const notify = (message) => {setToast(message); window.setTimeout(()=>setToast(""),2600);};
-  const load = async (authToken=token) => {
-    const [itemsData,requestData,dashData,mineData] = await Promise.all([
-      api(`/api/items?q=${encodeURIComponent(query)}&category=${encodeURIComponent(category)}&mode=${encodeURIComponent(mode)}&sort=${sort}`),
-      api("/api/requests",{token:authToken}),
-      api("/api/dashboard",{token:authToken}),
-      api("/api/items/mine",{token:authToken})
-    ]);
-    setItems(itemsData.items.map(normalizeItem)); setRequests(requestData); setDashboard(dashData); setMineItems(mineData.items.map(normalizeItem));
-  };
+
+const load = async (authToken = token) => {
+  const [
+    itemsData,
+    requestData,
+    dashData,
+    mineData,
+    notificationData,
+    favoritesData,
+    savedSearchesData
+  ] = await Promise.all([
+    api(`/api/items?q=${encodeURIComponent(query)}&category=${encodeURIComponent(category)}&mode=${encodeURIComponent(mode)}&sort=${sort}`),
+    api("/api/requests", { token: authToken }),
+    api("/api/dashboard", { token: authToken }),
+    api("/api/items/mine", { token: authToken }),
+    api("/api/notifications", { token: authToken }),
+    api("/api/favorites", { token: authToken }),
+    api("/api/saved-searches", { token: authToken })
+  ]);
+
+  setItems(itemsData.items.map(normalizeItem));
+  setRequests(requestData);
+  setDashboard(dashData);
+  setMineItems(mineData.items.map(normalizeItem));
+
+  setNotifications(notificationData.notifications);
+  setUnreadCount(notificationData.unreadCount);
+
+  setFavorites(
+    favoritesData.favorites.map(favorite => normalizeItem(favorite.item))
+  );
+
+  setSavedSearches(savedSearchesData.searches);
+};
+
   useEffect(()=>{
     if(!token){setItems([]);setRequests({sent:[],received:[]});setDashboard(null);return;}
     api("/api/auth/me",{token}).then(({user:u})=>{setUser(u);localStorage.setItem("reuse-user",JSON.stringify(u));}).catch(()=>logout());
   },[]);
   useEffect(()=>{if(token){load().catch(e=>setError(e.message));}},[token,query,category,mode,sort]);
-   
+
   useEffect(() => {
     if (!token) return;
 
@@ -83,7 +156,61 @@ function App() {
   }, [token, query, category, mode, sort]);
 
   useEffect(()=>{if(token && active==="My listings"){api("/api/items/mine",{token}).then(({items:mine})=>setMineItems(mine.map(normalizeItem))).catch(e=>setError(e.message));}},[token,active]);
-  const logout = () => {localStorage.removeItem("reuse-token");localStorage.removeItem("reuse-user");setToken("");setUser(null);setItems([]);setRequests({sent:[],received:[]});setDashboard(null);setActive("Explore");notify("You have been logged out.");};
+
+    useEffect(() => {
+      if (!sellerProfileId || !token) {
+        setSellerProfile(null);
+        return;
+      }
+
+      const fetchSellerProfile = async () => {
+        setSellerProfileLoading(true);
+        setSellerProfile(null);
+
+        try {
+          const data = await api(
+            `/api/reviews/seller/${sellerProfileId}`,
+            { token }
+          );
+
+          setSellerProfile(data);
+        } catch (error) {
+          setError(error.message);
+          setSellerProfileId(null);
+        } finally {
+          setSellerProfileLoading(false);
+        }
+      };
+
+      fetchSellerProfile();
+    }, [sellerProfileId, token]);
+
+  useEffect(() => {
+  if (!notificationOpen && !profileOpen) return;
+
+  const handleOutsideClick = (event) => {
+    if (
+      notificationWrapRef.current &&
+      !notificationWrapRef.current.contains(event.target)
+    ) {
+      setNotificationOpen(false);
+    }
+
+    if (
+      profileWrapRef.current &&
+      !profileWrapRef.current.contains(event.target)
+    ) {
+      setProfileOpen(false);
+    }
+  };
+
+  document.addEventListener("mousedown", handleOutsideClick);
+
+  return () => {
+    document.removeEventListener("mousedown", handleOutsideClick);
+  };
+}, [notificationOpen, profileOpen]);
+  const logout = () => {localStorage.removeItem("reuse-token");localStorage.removeItem("reuse-user");setToken("");setUser(null);setItems([]);setFavorites([]);setRequests({sent:[],received:[]});setDashboard(null);setActive("Explore");notify("You have been logged out.");};
   const authenticate = async (payload) => {
     setBusy(true);setError("");
     try {const result=await api(`/api/auth/${authMode==="login"?"login":"register"}`,{method:"POST",body:JSON.stringify(payload)});
@@ -92,25 +219,80 @@ function App() {
   };
   const addItem = async (data) => {
     setBusy(true);
-    try {const body=new FormData();body.append("title",data.title);body.append("description",data.description||"No additional description provided.");body.append("category",data.category);body.append("mode",modeToApi(data.mode));body.append("price",data.mode==="Sell"?String(Number(data.price||0)):"0");body.append("condition",conditionToApi(data.condition));body.append("location","SRM AP Campus");if(data.image)body.append("image",data.image);
-      await api("/api/items",{method:"POST",token,body});setModal(null);setActive("My listings");await load();notify("Your item has been listed!");}
+    try {const body=new FormData();body.append("title",data.title);body.append("description",data.description||"No additional description provided.");body.append("category",data.category);body.append("mode",modeToApi(data.mode));body.append("price",data.mode==="Sell"?String(Number(data.price||0)):"0");body.append("condition",conditionToApi(data.condition));
+    body.append("location",data.location.trim());data.images.forEach((file) => {
+    body.append("images", file);
+  });
+    await api("/api/items",{method:"POST",token,body});setModal(null);setActive("My listings");await load();notify("Your item has been listed!");}
     catch(e){notify(e.message);}finally{setBusy(false);}
   };
-  const requestItem = async (item) => {
-    setBusy(true);
-    try {await api("/api/requests",{method:"POST",token,body:JSON.stringify({itemId:item.id})});setModal(null);await load();notify("Request sent to the item owner!");}
-    catch(e){notify(e.message);}finally{setBusy(false);}
-  };
+  const requestItem = async (item, dueDate) => {
+  setBusy(true);
+
+  try {
+    await api("/api/requests", {
+      method: "POST",
+      token,
+      body: JSON.stringify({
+        itemId: item.id,
+        ...(dueDate ? { dueDate: new Date(`${dueDate}T23:59:59`).toISOString() } : {})
+      })
+    });
+
+    setModal(null);
+    await load();
+    notify("Request sent to the item owner!");
+  } catch (e) {
+    notify(e.message);
+  } finally {
+    setBusy(false);
+  }
+};
   const changeRequest = async (id,status) => {
     try {await api(`/api/requests/${id}/status`,{method:"PATCH",token,body:JSON.stringify({status})});await load();notify(`Request ${status.toLowerCase()}.`);}
     catch(e){notify(e.message);}
   };
-  const updateProfile = async (name) => {
+  const markNotificationRead = async (id) => {
+  try {
+    await api(`/api/notifications/${id}/read`, {
+      method: "PATCH",
+      token
+    });
+
+    setNotifications(prev =>
+      prev.map(n => n.id === id ? { ...n, isRead: true } : n)
+    );
+
+    setUnreadCount(prev => Math.max(0, prev - 1));
+  } catch (e) {
+    notify(e.message);
+  }
+};
+
+const markAllNotificationsRead = async () => {
+  try {
+    await api("/api/notifications/read-all", {
+      method: "PATCH",
+      token
+    });
+
+    setNotifications(prev =>
+      prev.map(n => ({ ...n, isRead: true }))
+    );
+
+    setUnreadCount(0);
+  } catch (e) {
+    notify(e.message);
+  }
+};
+
+
+const updateProfile = async (profileData) => {
   try {
     const result = await api("/api/auth/profile", {
       method: "PATCH",
       token,
-      body: JSON.stringify({ name })
+      body: profileData
     });
 
     setUser(result.user);
@@ -119,8 +301,11 @@ function App() {
     notify("Profile updated successfully.");
   } catch (e) {
     notify(e.message);
+    throw e;
   }
 };
+
+
 
 const updatePassword = async (currentPassword, newPassword) => {
   try {
@@ -136,24 +321,208 @@ const updatePassword = async (currentPassword, newPassword) => {
     notify(e.message);
   }
 };
-  const updateItem = async (id,data) => {
-    setBusy(true);
-    try {
-      const body={title:data.title,description:data.description,category:data.category,mode:modeToApi(data.mode),price:data.mode==="Sell"?Number(data.price||0):0,condition:conditionToApi(data.condition),location:data.location||"SRM AP Campus"};
-      await api(`/api/items/${id}`,{method:"PATCH",token,body:JSON.stringify(body)});
-      setModal(null);await load();notify("Listing updated.");
-    } catch(e){notify(e.message);} finally {setBusy(false);}
-  };
+
+const updateItem = async (id, data) => {
+  setBusy(true);
+
+  try {
+    const body = new FormData();
+
+    body.append("title", data.title);
+    body.append("description", data.description);
+    body.append("category", data.category);
+    body.append("mode", modeToApi(data.mode));
+    body.append(
+      "price",
+      data.mode === "Sell" ? String(Number(data.price || 0)) : "0"
+    );
+    body.append("condition", conditionToApi(data.condition));
+    body.append("location", data.location || "SRM AP Campus");
+
+    body.append(
+      "existingImageUrls",
+      JSON.stringify(data.existingImageUrls || [])
+    );
+
+    (data.newImages || []).forEach(file => {
+      body.append("images", file);
+    });
+
+    await api(`/api/items/${id}`, {
+      method: "PATCH",
+      token,
+      body
+    });
+
+    setModal(null);
+    await load();
+    notify("Listing updated.");
+  } catch (e) {
+    notify(e.message);
+  } finally {
+    setBusy(false);
+  }
+};
+const saveSearch = () => {
+  setEditingSearch(null);
+  setSaveSearchModal(true);
+};
+
+
+
+const createSavedSearch = async (data) => {
+  if (!data.name.trim()) {
+    notify("Please enter a name for this search.");
+    return;
+  }
+
+  setBusy(true);
+
+  try {
+    const result = await api("/api/saved-searches", {
+      method: "POST",
+      token,
+      body: JSON.stringify({
+        name: data.name.trim(),
+        query: data.query,
+        category: data.category,
+        mode: data.mode,
+        sort: data.sort
+      })
+    });
+
+    setSavedSearches(prev => [result.search, ...prev]);
+    setSaveSearchModal(false);
+    notify("Search saved successfully!");
+  } catch (e) {
+    notify(e.message);
+  } finally {
+    setBusy(false);
+  }
+};
+
+
+
+const updateSavedSearch = async (data) => {
+  if (!editingSearch) return;
+
+  setBusy(true);
+
+  try {
+    const result = await api(`/api/saved-searches/${editingSearch.id}`, {
+      method: "PATCH",
+      token,
+      body: JSON.stringify(data)
+    });
+
+    setSavedSearches(prev =>
+      prev.map(search =>
+        search.id === editingSearch.id ? result.search : search
+      )
+    );
+
+    setEditingSearch(null);
+    setSaveSearchModal(false);
+    notify("Saved search updated successfully!");
+  } catch (e) {
+    notify(e.message);
+  } finally {
+    setBusy(false);
+  }
+};
+
+const editSavedSearch = (search) => {
+  setEditingSearch(search);
+  setSaveSearchModal(true);
+};
+
+const applySavedSearch = (search) => {
+  setQuery(search.query);
+  setCategory(search.category);
+  setMode(search.mode);
+  setSort(search.sort);
+  setActive("Explore");
+  notify(`Applied "${search.name}".`);
+};
+
+const deleteSavedSearch = async (id) => {
+  try {
+    await api(`/api/saved-searches/${id}`, {
+      method: "DELETE",
+      token
+    });
+
+    setSavedSearches(prev => prev.filter(search => search.id !== id));
+    notify("Saved search deleted.");
+  } catch (e) {
+    notify(e.message);
+  }
+};
+
+
+
+const submitReport = async (data) => {
+  setBusy(true);
+
+  try {
+    await api("/api/reports", {
+      method: "POST",
+      token,
+      body: JSON.stringify(data)
+    });
+
+    setReportTarget(null);
+    notify("Report submitted successfully. Thank you for helping keep ReUse Campus safe!");
+  } catch (e) {
+    notify(e.message);
+  } finally {
+    setBusy(false);
+  }
+};
+
+
   const deleteItem = async (id) => {
     try {await api(`/api/items/${id}`,{method:"DELETE",token});await load();notify("Listing removed.");}
     catch(e){notify(e.message);}
   };
+  const toggleFavorite = async (item) => {
+  const isSaved = favorites.some(favorite => favorite.id === item.id);
+
+  try {
+    if (isSaved) {
+      await api(`/api/favorites/${item.id}`, {
+        method: "DELETE",
+        token
+      });
+
+      setFavorites(prev => prev.filter(favorite => favorite.id !== item.id));
+      notify("Removed from wishlist.");
+    } else {
+      await api(`/api/favorites/${item.id}`, {
+        method: "POST",
+        token
+      });
+
+      setFavorites(prev => [item, ...prev]);
+      notify("Added to wishlist.");
+    }
+  } catch (e) {
+    notify(e.message);
+  }
+};
   const filtered = items;
-  
-  const nav = [{name:"Explore",icon:Search},{name:"My listings",icon:Package},{name:"My requests",icon:ArrowLeftRight},{name:"Dashboard",icon:LayoutDashboard}];
+
+  const nav = [
+  {name:"Explore",icon:Search},
+  {name:"My listings",icon:Package},
+  {name:"My wishlist",icon:Heart},
+  {name:"My requests",icon:ArrowLeftRight},
+  {name:"Saved Searches",icon:Bookmark},
+  {name:"Dashboard",icon:LayoutDashboard}
+];
   if(!token || !user) return <AuthScreen mode={authMode} setMode={m=>{setAuthMode(m);setError("");}} onSubmit={authenticate} busy={busy} error={error}/>;
   return <div className="app-shell">
-    
+
 <aside className={`sidebar ${mobileMenu ? "sidebar-open" : ""}`}>
   <div className="brand">
     <div className="brand-mark"><Leaf size={21}/></div>
@@ -177,15 +546,26 @@ const updatePassword = async (currentPassword, newPassword) => {
         key={name}
         className={`nav-link ${active === name ? "active" : ""}`}
         onClick={() => {
-          setActive(name);
-          setMobileMenu(false);
-        }}
+        setActive(name);
+        setMobileMenu(false);
+        setNotificationOpen(false);
+        setProfileOpen(false);
+      }}
       >
         <Icon size={18}/>
         <span>{name}</span>
-        {name === "My requests" && requests.sent.length > 0 && (
-          <em>{requests.sent.length}</em>
-        )}
+        {name === "My requests" && (() => {
+          const activeRequestCount = [
+            ...(requests.sent || []),
+            ...(requests.received || [])
+          ].filter((request) =>
+            ["PENDING", "APPROVED", "RETURN_REQUESTED"].includes(request.status)
+          ).length;
+
+          return activeRequestCount > 0 ? (
+            <em>{activeRequestCount}</em>
+          ) : null;
+        })()}
       </button>
     ))}
   </nav>
@@ -204,7 +584,18 @@ const updatePassword = async (currentPassword, newPassword) => {
         className="profile-trigger"
         onClick={() => setProfileModal("profile")}
       >
-        <div className="avatar avatar-dark">{initials(user.name)}</div>
+
+        <div className="avatar avatar-dark">
+          {user.avatarUrl ? (
+            <img
+              src={user.avatarUrl.startsWith("http") ? user.avatarUrl : `${API}${user.avatarUrl}`}
+              alt={user.name}
+            />
+          ) : (
+            user.name.trim().charAt(0).toUpperCase()
+          )}
+        </div>
+
         <div className="profile-copy">
           <strong>{user.name}</strong>
           <small>View profile</small>
@@ -222,54 +613,409 @@ const updatePassword = async (currentPassword, newPassword) => {
   </div>
 </aside>
 
-    <main className="main-area"><header className="topbar"><button className="icon-button mobile-menu" onClick={()=>setMobileMenu(true)}><Menu size={20}/></button><div className="breadcrumb">Workspace <span>/</span> <b>{active}</b></div><div className="top-actions"><span className="top-campus"><MapPin size={14}/> SRM University-AP</span><div className="profile-menu-wrap">
+    <main className="main-area"><header className="topbar"><button className="icon-button mobile-menu" onClick={()=>setMobileMenu(true)}><Menu size={20}/></button><div className="breadcrumb">Workspace <span>/</span> <b>{active}</b></div><div className="top-actions"><span className="top-campus">
+  <MapPin size={14}/> SRM University-AP
+</span>
+
+<div className="notification-wrap" ref={notificationWrapRef}>
   <button
-    className="avatar avatar-small"
-    title="Account menu"
-    onClick={() => setProfileOpen(!profileOpen)}
+    className="icon-button notification-trigger"
+    title="Notifications"
+    onClick={async () => {
+      const opening = !notificationOpen;
+
+      setNotificationOpen(opening);
+
+      if (opening && unreadCount > 0) {
+        await markAllNotificationsRead();
+      }
+    }}
   >
-    {initials(user.name)}
+    <Bell size={19} />
+
+    {unreadCount > 0 && (
+      <span className="notification-badge">
+        {unreadCount > 99 ? "99+" : unreadCount}
+      </span>
+    )}
   </button>
 
-  {profileOpen && (
-    <div className="profile-dropdown">
-      <div className="profile-dropdown-header">
-        <strong>{user.name}</strong>
-        <small>{user.email}</small>
+  {notificationOpen && (
+    <div className="notification-dropdown">
+      <div className="notification-header">
+        <strong>Notifications</strong>
+
+        {unreadCount > 0 && (
+          <button onClick={markAllNotificationsRead}>
+            Mark all read
+          </button>
+        )}
       </div>
 
-      <button onClick={() => {
-        setProfileOpen(false);
-        setProfileModal("profile");
-      }}>
-        <User size={16}/> View / edit profile
-      </button>
+      <div className="notification-list">
+        {notifications.length === 0 ? (
+          <p className="notification-empty">
+            You're all caught up!
+          </p>
+        ) : (
+          notifications.map(notification => (
+            <button
+              key={notification.id}
+              className={`notification-item ${
+                notification.isRead ? "read" : "unread"
+              }`}
 
-      <button onClick={() => {
-        setProfileOpen(false);
-        setProfileModal("password");
-      }}>
-        <LockKeyhole size={16}/> Change password
-      </button>
+              onClick={() => {
+                if (notification.type.startsWith("REQUEST_")) {
+                  setActive("My requests");
+                }
 
-      <button className="profile-logout" onClick={logout}>
-        <LogOut size={16}/> Logout
-      </button>
+                if (notification.type === "SAVED_SEARCH_MATCH" && notification.itemId) {
+                  const matchingItem = items.find(
+                    item => item.id === notification.itemId
+                  );
+
+                  if (matchingItem) {
+                    setActive("Explore");
+                    setSelected(matchingItem);
+                    setModal("detail");
+                  } else {
+                    notify("This listing is no longer available.");
+                  }
+                }
+
+                setNotificationOpen(false);
+                setProfileOpen(false);
+                setMobileMenu(false);
+
+                if (!notification.isRead) {
+                  markNotificationRead(notification.id);
+                }
+              }}
+
+            >
+              <strong>{notification.title}</strong>
+              <p>{notification.message}</p>
+              <small>
+                {new Date(notification.createdAt).toLocaleString()}
+              </small>
+            </button>
+          ))
+        )}
+      </div>
     </div>
   )}
+</div>
+
+<div className="profile-menu-wrap" ref={profileWrapRef}>
+
+<button
+  className="avatar avatar-small"
+  title="Account menu"
+  onClick={() => setProfileOpen(!profileOpen)}
+>
+  {user.avatarUrl ? (
+    <img
+      src={user.avatarUrl.startsWith("http") ? user.avatarUrl : `${API}${user.avatarUrl}`}
+      alt={user.name}
+    />
+  ) : (
+    user.name.trim().charAt(0).toUpperCase()
+  )}
+</button>
+
+
+
+{profileOpen && (
+  <div className="profile-dropdown">
+    <div className="profile-dropdown-header">
+      <strong>{user.name}</strong>
+      <small>{user.email}</small>
+    </div>
+
+    <button
+      onClick={() => {
+        setProfileOpen(false);
+        setProfileModal("profile");
+      }}
+    >
+      <User size={16} /> View / edit profile
+    </button>
+
+    <button
+      onClick={() => {
+        setProfileOpen(false);
+        setProfileModal("password");
+      }}
+    >
+      <LockKeyhole size={16} /> Change password
+    </button>
+
+    <button
+      onClick={() => {
+        setProfileOpen(false);
+        setActive("Settings");
+      }}
+    >
+      <Settings size={16} /> Settings
+    </button>
+
+    <button className="profile-logout" onClick={logout}>
+      <LogOut size={16} /> Logout
+    </button>
+  </div>
+)}
+
 </div></div></header>
       <div className="content">
         {error&&<div className="inline-error">{error}<button onClick={()=>setError("")}><X size={14}/></button></div>}
-        {active==="Explore"&&<Explore query={query} setQuery={setQuery} category={category} setCategory={setCategory} mode={mode} setMode={setMode} sort={sort} setSort={setSort} filtered={filtered} onSelect={item=>{setSelected(item);setModal("detail");}} onCreate={()=>setModal("create")}/>}
+        {sellerProfileId && (
+        <div className="seller-profile-page">
+          <div className="seller-profile-page-top">
+            <button
+              type="button"
+              className="secondary-button"
+              onClick={() => {
+                setActive("Explore");
+                navigate("/");
+              }}
+            >
+              <ArrowLeftRight size={16} />
+              Back to Explore
+            </button>
+
+            <span className="eyebrow muted">SELLER PROFILE</span>
+          </div>
+
+          {sellerProfileLoading || !sellerProfile ? (
+            <div className="seller-profile-loading">
+              Loading seller profile...
+            </div>
+          ) : (
+            <>
+              <div className="seller-profile-header">
+                <div className="avatar">
+                  {initials(sellerProfile.seller.name)}
+                </div>
+
+                <div>
+                  <h2>{sellerProfile.seller.name}</h2>
+                  <p>
+                    {sellerProfile.seller.department || "SRM AP Student"}
+                    {sellerProfile.seller.studyYear
+                      ? ` · Year ${sellerProfile.seller.studyYear}`
+                      : ""}
+                  </p>
+                </div>
+              </div>
+
+              {sellerProfile.seller.bio && (
+                <p className="seller-profile-bio">
+                  {sellerProfile.seller.bio}
+                </p>
+              )}
+
+              <div className="seller-rating-summary">
+                <strong>
+                  ★ {sellerProfile.reviewCount > 0
+                    ? sellerProfile.averageRating.toFixed(1)
+                    : "New seller"}
+                </strong>
+                <span>{sellerProfile.reviewCount} reviews</span>
+              </div>
+
+              <div className="seller-profile-section">
+                <h3>Student reviews</h3>
+
+                {sellerProfile.reviews.length === 0 ? (
+                  <p>No reviews yet.</p>
+                ) : (
+                  sellerProfile.reviews.map((review) => (
+                    <div className="seller-review" key={review.id}>
+                      <div className="seller-review-top">
+                        <strong>{review.reviewer.name}</strong>
+                        <span>
+                          {"★".repeat(review.rating)}
+                          {"☆".repeat(5 - review.rating)}
+                        </span>
+                      </div>
+
+                      {review.comment && <p>{review.comment}</p>}
+
+                      <small>
+                        {new Date(review.createdAt).toLocaleDateString()}
+                      </small>
+                    </div>
+                  ))
+                )}
+              </div>
+
+              <div className="seller-profile-section">
+                <h3>Active listings ({sellerProfile.listings.length})</h3>
+
+                {sellerProfile.listings.length === 0 ? (
+                  <p>No active listings.</p>
+                ) : (
+                  <div className="seller-profile-listings">
+                    {sellerProfile.listings.map((listing) => (
+                      <button
+                        key={listing.id}
+                        type="button"
+                        className="seller-profile-listing"
+                        onClick={() => {
+                          const item = items.find(
+                            (i) => i.id === listing.id
+                          );
+
+                          if (item) {
+                            setSelected(item);
+                            setActive("Explore");
+                            navigate("/");
+                            setModal("detail");
+                          } else {
+                            notify("This listing is not currently in Explore.");
+                          }
+                        }}
+                      >
+                        <div className="seller-profile-listing-image">
+                          {listing.imageUrl ? (
+                            <img
+                              src={`${API}${listing.imageUrl}`}
+                              alt={listing.title}
+                            />
+                          ) : (
+                            <span>{emojiFor(listing)}</span>
+                          )}
+
+                          <span className="seller-profile-listing-mode">
+                            {modeFromApi(listing.mode)}
+                          </span>
+                        </div>
+
+                        <div className="seller-profile-listing-info">
+                          <small>{listing.category}</small>
+                          <strong>{listing.title}</strong>
+
+                          <div className="seller-profile-listing-footer">
+                            <span>{money(listing.price)}</span>
+                            <span>View listing ↗</span>
+                          </div>
+                        </div>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </>
+          )}
+        </div>
+      )}
+      {!sellerProfileId && (
+        <>
+        {active === "Explore" && (
+
+          <Explore
+            query={query}
+            setQuery={setQuery}
+            category={category}
+            setCategory={setCategory}
+            mode={mode}
+            setMode={setMode}
+            sort={sort}
+            setSort={setSort}
+            filtered={filtered}
+            onSelect={item => {
+              setSelected(item);
+              setModal("detail");
+            }}
+            onCreate={() => setModal("create")}
+            isFavorite={item => favorites.some(favorite => favorite.id === item.id)}
+            onToggleFavorite={toggleFavorite}
+            onSaveSearch={saveSearch}
+          />
+
+        )}
         {active==="My listings"&&<MyListings items={mineItems} onCreate={()=>setModal("create")} onDelete={deleteItem} onEdit={item=>{setSelected(item);setModal("edit");}} onSelect={item=>{setSelected(item);setModal("detail");}}/>}
-        {active==="My requests"&&<MyRequests requests={requests} onChange={changeRequest} userId={user.id}/>}
+        {active === "My requests" && (
+          <MyRequests
+            requests={requests}
+            onChange={changeRequest}
+            userId={user.id}
+            token={token}
+            notify={notify}
+            onRequestsRefresh={setRequests}
+          />
+        )}
+        {active === "Settings" && (
+          <Settings />
+        )}
+        {active==="My wishlist"&&<Wishlist items={favorites} onSelect={item=>{setSelected(item);setModal("detail");}} onToggleFavorite={toggleFavorite}/>}
+
+        {active === "Saved Searches" && (
+          <SavedSearchesPage
+            searches={savedSearches}
+            onApply={applySavedSearch}
+            onDelete={deleteSavedSearch}
+            onEdit={editSavedSearch}
+          />
+        )}
+
         {active==="Dashboard"&&<Dashboard items={items} requests={requests} data={dashboard}/>}
         <footer className="footer"><span>© 2026 ReUse Campus</span><span>Made for a more thoughtful campus <Heart size={12} fill="currentColor"/></span></footer>
+        </>
+        )}
       </div>
     </main>
     {modal==="create"&&<CreateModal onClose={()=>setModal(null)} onSubmit={addItem} busy={busy}/>}
+
+    {saveSearchModal && (
+      <SaveSearchModal
+        initialSearch={editingSearch}
+        initialFilters={{
+          query,
+          category,
+          mode,
+          sort
+        }}
+        onClose={() => {
+          setSaveSearchModal(false);
+          setEditingSearch(null);
+        }}
+        onSubmit={editingSearch ? updateSavedSearch : createSavedSearch}
+        busy={busy}
+      />
+    )}
+
+
     {modal==="edit"&&selected&&<EditModal item={selected} onClose={()=>setModal(null)} onSubmit={data=>updateItem(selected.id,data)} busy={busy}/>}
-    {modal==="detail"&&selected&&<DetailModal item={selected} onClose={()=>setModal(null)} onRequest={requestItem} busy={busy} own={selected.ownerId===user.id}/>}
+
+    {modal === "detail" && selected && (
+  <DetailModal
+    item={selected}
+    currentUserId={user.id}
+    onClose={() => setModal(null)}
+    onRequest={requestItem}
+    busy={busy}
+    own={selected.ownerId === user.id}
+    onSellerClick={(sellerId) => {
+      setModal(null);
+      navigate(`/seller/${sellerId}`);
+    }}
+    onReportListing={(itemId) => {
+      setReportTarget({
+        target: "LISTING",
+        itemId
+      });
+      setModal(null);
+    }}
+  />
+)}
+
+
+
+
+
+
     {toast&&<div className="toast"><CircleCheck size={17}/>{toast}</div>}
     {profileModal && (
   <ProfileModal
@@ -280,7 +1026,48 @@ const updatePassword = async (currentPassword, newPassword) => {
     onPasswordChange={updatePassword}
   />
 )}
+{reportTarget && (
+  <ReportModal
+    target={reportTarget}
+    onClose={() => setReportTarget(null)}
+    onSubmit={submitReport}
+    busy={busy}
+  />
+)}
   </div>;
+}
+
+function Settings() {
+  return (
+    <div className="settings-page">
+      <div className="settings-heading">
+        <h2>Settings</h2>
+        <p>Manage your account and application preferences.</p>
+      </div>
+
+      <div className="settings-section">
+        <h3>Preferences</h3>
+        <p>Notification preferences</p>
+        <p>App preferences</p>
+        <p>Replay onboarding guide</p>
+      </div>
+
+      <div className="settings-section">
+        <h3>Legal & Community</h3>
+        <p>Terms and Conditions</p>
+        <p>Privacy Policy</p>
+        <p>Community Guidelines</p>
+        <p>Transaction and Borrowing Policy</p>
+      </div>
+
+      <div className="settings-section">
+        <h3>Help & Information</h3>
+        <p>Help Centre</p>
+        <p>Contact Support</p>
+        <p>About ReUse Campus</p>
+      </div>
+    </div>
+  );
 }
 
 function AuthScreen({mode,setMode,onSubmit,busy,error}) {
@@ -299,117 +1086,996 @@ function AuthScreen({mode,setMode,onSubmit,busy,error}) {
     </form></div></div>;
 }
 
-function Explore({query,setQuery,category,setCategory,mode,setMode,sort,setSort,filtered,onSelect,onCreate}) {
+function Explore({query,setQuery,category,setCategory,mode,setMode,sort,setSort,filtered,onSelect,onCreate,isFavorite,onToggleFavorite,onSaveSearch}) {
   return <><section className="hero"><div className="hero-copy"><div className="eyebrow"><span/> A BETTER WAY TO SHARE ON CAMPUS</div><h1>Good finds.<br/><i>Second lives.</i></h1><p>Find what you need, pass on what you don't.<br/>A little reuse goes a long way.</p><button className="primary-button" onClick={onCreate}><Plus size={17}/> List an item</button></div><div className="hero-art"><div className="hero-orbit orbit-one"/><div className="hero-orbit orbit-two"/><div className="hero-sticker sticker-book">📚</div><div className="hero-sticker sticker-lamp">💡</div><div className="hero-sticker sticker-plant">🌱</div><div className="hero-note"><span>PASS IT ON</span><strong>Reuse is<br/>the new cool.</strong></div><div className="hero-sun">✳</div></div><div className="hero-foot"><span>01 — DISCOVER</span><span>BUY LESS · WASTE LESS · SHARE MORE</span></div></section>
     <section className="stats-strip"><div><strong>4</strong><span>ways to reuse</span></div><div><strong>1</strong><span>campus community</span></div><div><strong>∞</strong><span>second chances</span></div><div className="stats-note"><Leaf size={16}/> Better for your wallet, kinder to the planet.</div></section>
     <section className="market-section"><div className="section-heading"><div><div className="eyebrow muted">THE COMMUNITY MARKETPLACE</div><h2>Find your next <i>good thing.</i></h2><p>Useful things, looking for a new home.</p></div><div className="result-count">{filtered.length} items <span>to explore</span></div></div>
       <div className="search-row"><div className="search-box"><Search size={18}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Search books, calculators, essentials..."/>{query&&<button className="clear-search" onClick={()=>setQuery("")}><X size={15}/></button>}</div><label className="sort-select"><SlidersHorizontal size={16}/><select value={sort} onChange={e=>setSort(e.target.value)}><option value="recent">Most recent</option><option value="price-low">Price: low to high</option><option value="price-high">Price: high to low</option></select></label></div>
       <div className="filter-row"><div className="category-pills">{categories.map(c=><button key={c} className={category===c?"selected":""} onClick={()=>setCategory(c)}>{c}</button>)}</div><div className="mode-pills">{modes.map(m=><button key={m} className={mode===m?"selected":""} onClick={()=>setMode(m)}>{m==="All ways to reuse"?"All":m}</button>)}</div></div>
-      {filtered.length?<div className="item-grid">{filtered.map(item=><ItemCard key={item.id} item={item} onClick={()=>onSelect(item)}/>)}</div>:<div className="empty-state"><div>🔎</div><h3>No items found</h3><p>Try another search or clear some filters.</p><button className="secondary-button" onClick={()=>{setQuery("");setCategory("All items");setMode("All ways to reuse");}}>Clear filters</button></div>}
+
+      {(query.trim() ||
+        category !== "All items" ||
+        mode !== "All ways to reuse") && (
+        <div className="save-search-row">
+          <button
+            type="button"
+            className="secondary-button"
+            onClick={onSaveSearch}
+          >
+            <Bookmark size={16} />
+            Save this search
+          </button>
+        </div>
+      )}
+
+      {filtered.length?<div className="item-grid">{filtered.map(item=><ItemCard
+  key={item.id}
+  item={item}
+  onClick={() => onSelect(item)}
+  isFavorite={isFavorite(item)}
+  onToggleFavorite={onToggleFavorite}
+/>)}</div>:<div className="empty-state"><div>🔎</div><h3>No items found</h3><p>Try another search or clear some filters.</p><button className="secondary-button" onClick={()=>{setQuery("");setCategory("All items");setMode("All ways to reuse");}}>Clear filters</button></div>}
     </section></>;
 }
-function ItemCard({item,onClick}) {
-  const ModeIcon=({Sell:ShoppingBag,Exchange:ArrowLeftRight,Donate:HandHeart,Borrow:Clock3})[item.mode]||Package;
-  return <button className="item-card" onClick={onClick}><div className={`item-visual ${item.tone}`}>{item.imageUrl?<img className="item-photo" src={`${API}${item.imageUrl}`} alt={item.title}/>:<span className="item-emoji">{emojiFor(item)}</span>}<span className={`mode-tag mode-${item.mode.toLowerCase()}`}><ModeIcon size={12}/>{item.mode}</span><span className="condition-tag">{item.condition}</span></div><div className="item-info"><div className="item-category">{item.category}</div><h3>{item.title}</h3><div className="item-bottom"><strong>{money(item.price)}</strong><span>{item.posted}</span></div><div className="item-owner"><span className="avatar avatar-tiny">{item.initials}</span>{item.owner}<span className="owner-location"><MapPin size={11}/>{(item.location||"Campus").split("·")[0].trim()}</span></div></div><span className="card-arrow"><ArrowUpRight size={17}/></span></button>;
+
+function ItemCard({
+  item,
+  onClick,
+  isFavorite = false,
+  onToggleFavorite
+}) {
+  const ModeIcon = ({
+    Sell: ShoppingBag,
+    Exchange: ArrowLeftRight,
+    Donate: HandHeart,
+    Borrow: Clock3
+  })[item.mode] || Package;
+
+  return (
+    <div className="item-card" onClick={onClick}>
+      <div className={`item-visual ${item.tone}`}>
+        {item.imageUrl ? (
+          <img
+            className="item-photo"
+            src={`${API}${item.imageUrl}`}
+            alt={item.title}
+          />
+        ) : (
+          <span className="item-emoji">{emojiFor(item)}</span>
+        )}
+
+        <span className={`mode-tag mode-${item.mode.toLowerCase()}`}>
+          <ModeIcon size={12} />
+          {item.mode}
+        </span>
+
+        <span className="condition-tag">{item.condition}</span>
+
+        {onToggleFavorite && (
+          <button
+            type="button"
+            className={`favorite-button ${isFavorite ? "favorited" : ""}`}
+            title={isFavorite ? "Remove from wishlist" : "Add to wishlist"}
+            aria-label={isFavorite ? "Remove from wishlist" : "Add to wishlist"}
+            onClick={(e) => {
+              e.stopPropagation();
+              onToggleFavorite(item);
+            }}
+          >
+            <Heart size={18} fill={isFavorite ? "currentColor" : "none"} />
+          </button>
+        )}
+      </div>
+
+      <div className="item-info">
+        <div className="item-category">{item.category}</div>
+        <h3>{item.title}</h3>
+
+        <div className="item-bottom">
+          <strong>{money(item.price)}</strong>
+          <span>{item.posted}</span>
+        </div>
+
+        <div className="item-owner">
+          <span className="avatar avatar-tiny">{item.initials}</span>
+          {item.owner}
+          <span className="owner-location">
+            <MapPin size={11} />
+            {(item.location || "Campus").split("·")[0].trim()}
+          </span>
+        </div>
+      </div>
+
+      <span className="card-arrow">
+        <ArrowUpRight size={17} />
+      </span>
+    </div>
+  );
 }
+
 function MyListings({items,onCreate,onDelete,onEdit,onSelect}) {
   return <section className="page-section"><div className="page-title-row"><div><div className="eyebrow muted">YOUR CONTRIBUTION</div><h1>My <i>listings.</i></h1><p>Keep track of the useful things you've passed on.</p></div><button className="primary-button" onClick={onCreate}><Plus size={17}/> Add a listing</button></div>{items.length?<div className="item-grid">{items.map(item=><div className="listing-wrap" key={item.id}><ItemCard item={item} onClick={()=>onSelect(item)}/><div className="listing-actions"><button className="text-button" onClick={()=>onEdit(item)}>Edit</button><button className="delete-listing" onClick={()=>onDelete(item.id)}><X size={14}/> Remove listing</button></div></div>)}</div>:<div className="empty-state"><div>📦</div><h3>Your shelf is waiting</h3><p>List something you no longer need and give it a second life.</p><button className="primary-button" onClick={onCreate}><Plus size={17}/> List your first item</button></div>}</section>;
 }
 
-function MyRequests({ requests, onChange, userId }) {
-  const sentRows = (requests.sent || []).map((r) => {
-    const normalized = normalizeRequest(r);
-    const status = String(r.status || "").toUpperCase();
 
-    return {
-      ...normalized,
-      direction: "Sent",
-      canCancel: status === "PENDING",
+function Wishlist({items,onSelect,onToggleFavorite}) {
+  return (
+    <section className="page-section">
+      <div className="page-title-row">
+        <div>
+          <div className="eyebrow muted">YOUR SAVED FINDS</div>
+          <h1>My <i>wishlist.</i></h1>
+          <p>Items you've saved for another day.</p>
+        </div>
+      </div>
+
+      {items.length > 0 ? (
+        <div className="item-grid">
+          {items.map(item => (
+            <ItemCard
+              key={item.id}
+              item={item}
+              onClick={() => onSelect(item)}
+              isFavorite={true}
+              onToggleFavorite={onToggleFavorite}
+            />
+          ))}
+        </div>
+      ) : (
+        <div className="empty-state">
+          <div>♡</div>
+          <h3>Your wishlist is empty</h3>
+          <p>Tap the heart on any listing to save it here.</p>
+        </div>
+      )}
+    </section>
+  );
+}
+
+
+function SavedSearchesPage({ searches, onApply, onDelete, onEdit }) {
+  if (!searches.length) {
+    return (
+      <div className="saved-search-empty">
+        <div className="saved-search-empty-icon">
+          <Bookmark size={28} />
+        </div>
+        <h3>No saved searches yet</h3>
+        <p>
+          Find something you're looking for in Explore
+          and save your filters for next time.
+        </p>
+      </div>
+    );
+  }
+
+  return (
+    <section className="saved-searches-page">
+      <div className="saved-searches-heading">
+        <div>
+          <div className="eyebrow muted">YOUR PERSONAL SHORTCUTS</div>
+          <h2>Saved <i>searches.</i></h2>
+          <p>Pick up where you left off.</p>
+        </div>
+
+        <div className="saved-search-count">
+          <strong>{searches.length}</strong>
+          <span>{searches.length === 1 ? "saved search" : "saved searches"}</span>
+        </div>
+      </div>
+
+      <div className="saved-search-grid">
+        {searches.map(search => (
+          <article className="saved-search-card" key={search.id}>
+            <div className="saved-search-card-top">
+              <div className="saved-search-card-icon">
+                <Bookmark size={19} />
+              </div>
+
+              <div className="saved-search-card-actions">
+                <button
+                  className="saved-search-edit"
+                  onClick={() => onEdit(search)}
+                  title="Edit saved search"
+                  aria-label={`Edit ${search.name}`}
+                >
+                  <Pencil size={17} />
+                </button>
+
+                <button
+                  className="saved-search-delete"
+                  onClick={() => onDelete(search.id)}
+                  title="Delete saved search"
+                  aria-label={`Delete ${search.name}`}
+                >
+                  <Trash2 size={17} />
+                </button>
+              </div>
+
+            </div>
+
+            <h3>{search.name}</h3>
+
+            <div className="saved-search-keyword">
+              <Search size={14} />
+              <span>{search.query || "All keywords"}</span>
+            </div>
+
+            <div className="saved-search-tags">
+              <span>{search.category}</span>
+              <span>{search.mode}</span>
+            </div>
+
+            <div className="saved-search-card-footer">
+              <button
+                className="primary-button"
+                onClick={() => onApply(search)}
+              >
+                Apply search
+              </button>
+            </div>
+          </article>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+
+const PICKUP_LOCATIONS = [
+  "SR Block",
+  "CV Raman Block",
+  "Vikram Sarabhai Block",
+  "JC Bose",
+  "Food Court",
+  "Flag Area",
+  "Library",
+  "Ganga-A Hostel",
+  "Ganga-B Hostel",
+  "Vedavathi Hostel",
+  "Saraswathi Hostel",
+  "Krishna Hostel",
+  "Kaveri Hostel"
+];
+
+
+
+function MyRequests({ requests, onChange, userId, token, notify, onRequestsRefresh }) {
+  const [reviewedIds, setReviewedIds] = useState([]);
+  const [reviewForms, setReviewForms] = useState({});
+  const [submittingId, setSubmittingId] = useState("");
+  const [reviewError, setReviewError] = useState("");
+
+  const [pickupForms, setPickupForms] = useState({});
+  const [pickupFormOpen, setPickupFormOpen] = useState({});
+  const [pickupBusyId, setPickupBusyId] = useState("");
+  const [pickupError, setPickupError] = useState("");
+
+
+  const refreshRequests = async () => {
+    try {
+      const data = await api("/api/requests", { token });
+      onRequestsRefresh(data);
+    } catch (error) {
+      console.error("Could not refresh requests:", error);
+    }
+  };
+
+  useEffect(() => {
+    const refresh = async () => {
+      try {
+        const data = await api("/api/requests", { token });
+        onRequestsRefresh(data);
+      } catch (error) {
+        console.error("Could not refresh requests:", error);
+      }
     };
-  });
 
-  const receivedRows = (requests.received || []).map((r) => {
-    const normalized = normalizeRequest(r);
-    const status = String(r.status || "").toUpperCase();
+    refresh();
 
-    return {
-      ...normalized,
-      direction: "Received",
-      canApprove: status === "PENDING",
-      canComplete: status === "APPROVED",
-    };
-  });
+    const intervalId = setInterval(refresh, 5000);
+
+    return () => clearInterval(intervalId);
+  }, [token, onRequestsRefresh]);
+
+
+
+
+  const sentRows = (requests.sent || []).map(r => ({
+    ...r,
+    direction: "Sent"
+  }));
+
+  const receivedRows = (requests.received || []).map(r => ({
+    ...r,
+    direction: "Received"
+  }));
 
   const rows = [...sentRows, ...receivedRows];
+
+  const formatDate = date =>
+    date
+      ? new Date(date).toLocaleDateString("en-IN", {
+          day: "numeric",
+          month: "short",
+          year: "numeric"
+        })
+      : "Not set";
+
+  const isOverdue = r =>
+    r.type === "BORROW" &&
+    r.status === "APPROVED" &&
+    r.dueDate &&
+    new Date(r.dueDate) < new Date();
+
+  useEffect(() => {
+    const completedRequests = (requests.sent || []).filter(
+      r => ["COMPLETED", "RETURNED"].includes(r.status)
+    );
+
+    const sellerIds = [
+      ...new Set(
+        completedRequests
+          .map(r => r.ownerId || r.owner?.id)
+          .filter(Boolean)
+      )
+    ];
+
+    if (!sellerIds.length) {
+      setReviewedIds([]);
+      return;
+    }
+
+    Promise.all(
+      sellerIds.map(sellerId =>
+        api(`/api/reviews/seller/${sellerId}`, { token })
+      )
+    )
+      .then(results => {
+        const ids = results.flatMap(result =>
+          (result.reviews || []).map(review => review.requestId)
+        );
+        setReviewedIds(ids);
+      })
+      .catch(error => console.error("Could not load reviews:", error));
+  }, [requests, token]);
+
+  const submitReview = async requestId => {
+    const form = reviewForms[requestId] || {
+      rating: 5,
+      comment: ""
+    };
+
+    if (!form.rating) {
+      setReviewError("Please select a star rating.");
+      return;
+    }
+
+    setSubmittingId(requestId);
+    setReviewError("");
+
+    try {
+      await api(`/api/reviews/${requestId}`, {
+        method: "POST",
+        token,
+        body: JSON.stringify({
+          rating: form.rating,
+          comment: form.comment
+        })
+      });
+
+      setReviewedIds(prev => [...prev, requestId]);
+      notify("Review submitted successfully.");
+    } catch (error) {
+      setReviewError(error.message);
+    } finally {
+      setSubmittingId("");
+    }
+  };
+
+
+const updatePickupForm = (requestId, changes) => {
+  setPickupForms(prev => ({
+    ...prev,
+    [requestId]: {
+      location: PICKUP_LOCATIONS[0],
+      customLocation: "",
+      dateTime: "",
+      message: "",
+      ...prev[requestId],
+      ...changes
+    }
+  }));
+};
+
+const submitPickupProposal = async requestId => {
+  const form = pickupForms[requestId] || {};
+  const location =
+    form.location === "__OTHER__"
+      ? form.customLocation?.trim()
+      : form.location;
+
+  if (!location || location.length < 2) {
+    setPickupError("Please enter a valid pickup location.");
+    return;
+  }
+
+  if (!form.dateTime) {
+    setPickupError("Please select a pickup date and time.");
+    return;
+  }
+
+  if (!form.message?.trim()) {
+    setPickupError("Please add a short message.");
+    return;
+  }
+
+  const dateTime = new Date(form.dateTime);
+
+  if (Number.isNaN(dateTime.getTime()) || dateTime <= new Date()) {
+    setPickupError("Pickup date and time must be in the future.");
+    return;
+  }
+
+  setPickupBusyId(requestId);
+  setPickupError("");
+
+  try {
+    const result = await api(
+      `/api/requests/${requestId}/pickup/proposals`,
+      {
+        method: "POST",
+        token,
+        body: JSON.stringify({
+          location,
+          dateTime: dateTime.toISOString(),
+          message: form.message.trim()
+        })
+      }
+    );
+
+    await refreshRequests();
+
+    setPickupFormOpen(prev => ({
+      ...prev,
+      [requestId]: false
+    }));
+
+    setPickupForms(prev => ({
+      ...prev,
+      [requestId]: {
+        location: PICKUP_LOCATIONS[0],
+        customLocation: "",
+        dateTime: "",
+        message: ""
+      }
+    }));
+
+    notify("Pickup proposal sent successfully.");
+  } catch (error) {
+    setPickupError(error.message);
+  } finally {
+    setPickupBusyId("");
+  }
+};
+
+
+const acceptPickupProposal = async (requestId, proposalId) => {
+  setPickupBusyId(requestId);
+  setPickupError("");
+
+  try {
+    await api(
+      `/api/requests/${requestId}/pickup/proposals/${proposalId}/accept`,
+      {
+        method: "PATCH",
+        token
+      }
+    );
+
+    await refreshRequests();
+
+    notify("Pickup proposal accepted.");
+  } catch (error) {
+    setPickupError(error.message);
+  } finally {
+    setPickupBusyId("");
+  }
+};
+
+
+
+const confirmPickupHandover = async requestId => {
+  setPickupBusyId(requestId);
+  setPickupError("");
+
+  try {
+    const result = await api(
+      `/api/requests/${requestId}/pickup/confirm-handover`,
+      {
+        method: "PATCH",
+        token
+      }
+    );
+
+    await refreshRequests();
+
+    notify(
+      result.request.pickupStatus === "COMPLETED"
+        ? "Both parties confirmed the handover!"
+        : "Your handover confirmation has been recorded."
+    );
+  } catch (error) {
+    setPickupError(error.message);
+  } finally {
+    setPickupBusyId("");
+  }
+};
+
+
+
 
   return (
     <section className="page-section">
       <div className="eyebrow muted">KEEP THINGS MOVING</div>
-
       <h1>My <i>requests.</i></h1>
-
       <p className="page-subtitle">
         Track requests you've sent and requests for your listings.
       </p>
 
+      {reviewError && (
+        <div className="inline-error">
+          {reviewError}
+          <button onClick={() => setReviewError("")}>
+            <X size={14}/>
+          </button>
+        </div>
+      )}
+      {pickupError && (
+        <div className="inline-error">
+          {pickupError}
+          <button onClick={() => setPickupError("")}>
+            <X size={14} />
+          </button>
+        </div>
+      )}
+
       {rows.length ? (
         <div className="request-list">
-          {rows.map((r) => (
-            <div className="request-row" key={`${r.direction}-${r.id}`}>
-              <div className="request-icon">↗</div>
+          {rows.map(r => {
+            const borrow = r.type === "BORROW";
+            const overdue = isOverdue(r);
 
-              <div className="request-main">
-                <strong>{r.itemTitle}</strong>
-                <span>
-                  {r.direction} · {r.requestType} ·
-                  {r.direction === "Sent"
-                    ? ` Owner: ${r.owner}`
-                    : ` From: ${r.requester}`}
-                  {" · "}{r.date}
+            const pickupForm = pickupForms[r.id] || {
+              location: PICKUP_LOCATIONS[0],
+              customLocation: "",
+              dateTime: "",
+              message: ""
+            };
+
+            const proposals = r.pickupProposals || [];
+            const latestProposal = proposals[proposals.length - 1];
+
+            const pickupConfirmed = r.pickupStatus === "CONFIRMED";
+            const pickupCompleted = r.pickupStatus === "COMPLETED";
+
+            const buyerConfirmed = Boolean(r.buyerHandoverConfirmedAt);
+            const sellerConfirmed = Boolean(r.sellerHandoverConfirmedAt);
+
+            const myHandoverConfirmed =
+              r.direction === "Sent" ? buyerConfirmed : sellerConfirmed;
+
+            const canReview =
+              r.direction === "Sent" &&
+              ["COMPLETED", "RETURNED"].includes(r.status);
+
+            const alreadyReviewed = reviewedIds.includes(r.id);
+            const form = reviewForms[r.id] || {
+              rating: 5,
+              comment: ""
+            };
+
+            return (
+              <div
+                className="request-row"
+                key={`${r.direction}-${r.id}`}
+              >
+                <div className="request-icon">↗</div>
+
+                <div className="request-main">
+                  <strong>{r.item?.title || "Item"}</strong>
+
+                  <span>
+                    {r.direction} · {modeFromApi(r.type)} ·
+                    {r.direction === "Sent"
+                      ? ` Owner: ${r.owner?.name || "Student"}`
+                      : ` From: ${r.requester?.name || "Student"}`}
+                    {" · "}
+                    {formatDate(r.createdAt)}
+                  </span>
+
+                  {borrow && (
+                    <span className="borrow-due-date">
+                      Return by: <strong>{formatDate(r.dueDate)}</strong>
+                    </span>
+                  )}
+
+                  {borrow && r.returnRequestedAt && (
+                    <span className="borrow-due-date">
+                      Return requested: {formatDate(r.returnRequestedAt)}
+                    </span>
+                  )}
+
+                  {overdue && (
+                    <span className="overdue-label">
+                      Overdue — return date has passed
+                    </span>
+                  )}
+
+                  {r.returnedAt && (
+                    <span className="borrow-due-date">
+                      Return confirmed: {formatDate(r.returnedAt)}
+                    </span>
+                  )}
+
+                  {r.status === "APPROVED" && (
+                    <div className="pickup-card">
+                      <div className="pickup-card-heading">
+                        <strong>📍 Campus pickup</strong>
+
+                        <span className={`status status-${(r.pickupStatus || "NOT_SCHEDULED").toLowerCase()}`}>
+                          {(r.pickupStatus || "NOT_SCHEDULED").replaceAll("_", " ")}
+                        </span>
+                      </div>
+
+                      {proposals.length > 0 && (
+                        <div className="pickup-history">
+                          <strong>Proposal history</strong>
+
+                          {proposals.map(proposal => {
+                            const isMyProposal = proposal.proposedById === userId;
+                            const isLatest = proposal.id === latestProposal?.id;
+
+                            return (
+                              <div className="pickup-proposal" key={proposal.id}>
+                                <div className="pickup-proposal-heading">
+                                  <strong>
+                                    {isMyProposal ? "You" : proposal.proposedBy?.name || "Other person"}
+                                  </strong>
+
+                                  <span className={`status status-${proposal.status.toLowerCase()}`}>
+                                    {proposal.status.replaceAll("_", " ")}
+                                  </span>
+                                </div>
+
+                                <div className="pickup-details">
+                                  <span>
+                                    <strong>Location:</strong> {proposal.location}
+                                  </span>
+
+                                  <span>
+                                    <strong>Date:</strong>{" "}
+                                    {new Date(proposal.dateTime).toLocaleDateString("en-IN", {
+                                      day: "numeric",
+                                      month: "short",
+                                      year: "numeric"
+                                    })}
+                                  </span>
+
+                                  <span>
+                                    <strong>Time:</strong>{" "}
+                                    {new Date(proposal.dateTime).toLocaleTimeString("en-IN", {
+                                      hour: "numeric",
+                                      minute: "2-digit"
+                                    })}
+                                  </span>
+
+                                  <span>
+                                    <strong>Message:</strong> {proposal.message}
+                                  </span>
+                                </div>
+
+                                <small>
+                                  Proposed on {new Date(proposal.createdAt).toLocaleString("en-IN")}
+                                </small>
+
+                                {isLatest &&
+                                  proposal.status === "PENDING" &&
+                                  !isMyProposal && (
+                                    <button
+                                      type="button"
+                                      className="primary-button"
+                                      disabled={pickupBusyId === r.id}
+                                      onClick={() => acceptPickupProposal(r.id, proposal.id)}
+                                    >
+                                      {pickupBusyId === r.id
+                                        ? "Accepting..."
+                                        : "Accept this proposal"}
+                                    </button>
+                                  )}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+
+                      {!pickupCompleted && (
+                        <>
+                          {r.pickupStatus === "NOT_SCHEDULED" && (
+                            <p className="pickup-hint">
+                              Arrange a campus meeting to exchange this item.
+                            </p>
+                          )}
+
+                          {latestProposal?.status === "PENDING" && (
+                            <p className="pickup-hint">
+                              {latestProposal.proposedById === userId
+                                ? "Waiting for the other person to respond."
+                                : "You can accept this proposal or suggest different arrangements."}
+                            </p>
+                          )}
+
+                          {pickupConfirmed && (
+                            <div className="pickup-confirmations">
+                              <span>
+                                Buyer: {buyerConfirmed ? "✓ Confirmed" : "Waiting"}
+                              </span>
+
+                              <span>
+                                Seller: {sellerConfirmed ? "✓ Confirmed" : "Waiting"}
+                              </span>
+                            </div>
+                          )}
+
+                          <button
+                            type="button"
+                            className="text-button"
+                            onClick={() =>
+                              setPickupFormOpen(prev => ({
+                                ...prev,
+                                [r.id]: !prev[r.id]
+                              }))
+                            }
+                          >
+                            {pickupFormOpen[r.id]
+                              ? "Close form"
+                              : proposals.length === 0
+                                ? "Arrange pickup"
+                                : "Suggest different arrangements"}
+                          </button>
+
+                          {pickupFormOpen[r.id] && (
+                            <div className="pickup-form">
+                              <strong>
+                                {proposals.length === 0
+                                  ? "Propose pickup arrangements"
+                                  : "Send a new proposal"}
+                              </strong>
+
+                              <label>Pickup location</label>
+
+                              <select
+                                value={pickupForm.location}
+                                onChange={e =>
+                                  updatePickupForm(r.id, {
+                                    location: e.target.value
+                                  })
+                                }
+                              >
+                                {PICKUP_LOCATIONS.map(location => (
+                                  <option key={location} value={location}>
+                                    {location}
+                                  </option>
+                                ))}
+
+                                <option value="__OTHER__">Other location</option>
+                              </select>
+
+                              {pickupForm.location === "__OTHER__" && (
+                                <>
+                                  <label>Enter custom location</label>
+
+                                  <input
+                                    type="text"
+                                    maxLength={120}
+                                    placeholder="Enter a campus meeting point"
+                                    value={pickupForm.customLocation}
+                                    onChange={e =>
+                                      updatePickupForm(r.id, {
+                                        customLocation: e.target.value
+                                      })
+                                    }
+                                  />
+                                </>
+                              )}
+
+                              <label>Pickup date and time</label>
+
+                              <input
+                                type="datetime-local"
+                                value={pickupForm.dateTime}
+                                onChange={e =>
+                                  updatePickupForm(r.id, {
+                                    dateTime: e.target.value
+                                  })
+                                }
+                              />
+
+                              <label>Message</label>
+
+                              <textarea
+                                className="pickup-message"
+                                maxLength={300}
+                                rows={3}
+                                placeholder="Suggest a meeting time or share any details..."
+                                value={pickupForm.message}
+                                onChange={e =>
+                                  updatePickupForm(r.id, {
+                                    message: e.target.value
+                                  })
+                                }
+                              />
+
+                              <small>{pickupForm.message.length}/300 characters</small>
+
+                              <button
+                                type="button"
+                                className="primary-button"
+                                disabled={pickupBusyId === r.id}
+                                onClick={() => submitPickupProposal(r.id)}
+                              >
+                                {pickupBusyId === r.id
+                                  ? "Sending..."
+                                  : "Send pickup proposal"}
+                              </button>
+                            </div>
+                          )}
+
+                          {pickupConfirmed && !myHandoverConfirmed && (
+                            <button
+                              type="button"
+                              className="primary-button"
+                              disabled={pickupBusyId === r.id}
+                              onClick={() => confirmPickupHandover(r.id)}
+                            >
+                              {pickupBusyId === r.id
+                                ? "Confirming..."
+                                : "Confirm physical handover"}
+                            </button>
+                          )}
+
+                          {myHandoverConfirmed && (
+                            <p className="pickup-hint">
+                              ✓ You have confirmed the physical handover.
+                            </p>
+                          )}
+                        </>
+                      )}
+
+                      {pickupCompleted && (
+                        <p className="pickup-completed">
+                          ✓ Both parties confirmed the physical handover.
+                        </p>
+                      )}
+                    </div>
+                  )}
+
+                </div>
+
+                <span className={`status status-${r.status.toLowerCase()}`}>
+                  {r.status.replaceAll("_", " ")}
                 </span>
+
+                {r.direction === "Sent" && r.status === "PENDING" && (
+                  <button
+                    className="text-button"
+                    onClick={() => onChange(r.id, "CANCELLED")}
+                  >
+                    Cancel request
+                  </button>
+                )}
+
+                {r.direction === "Received" && r.status === "PENDING" && (
+                  <>
+                    <button
+                      className="text-button"
+                      onClick={() => onChange(r.id, "APPROVED")}
+                    >
+                      Accept request
+                    </button>
+
+                    <button
+                      className="text-button"
+                      onClick={() => onChange(r.id, "REJECTED")}
+                    >
+                      Reject
+                    </button>
+                  </>
+                )}
+
+                {borrow &&
+                  r.direction === "Sent" &&
+                  r.status === "APPROVED" && (
+                    <button
+                      className="text-button"
+                      onClick={() => onChange(r.id, "RETURN_REQUESTED")}
+                    >
+                      I've returned it
+                    </button>
+                  )}
+
+                {borrow &&
+                  r.direction === "Received" &&
+                  r.status === "RETURN_REQUESTED" && (
+                    <button
+                      className="text-button"
+                      onClick={() => onChange(r.id, "RETURNED")}
+                    >
+                      Confirm return
+                    </button>
+                  )}
+
+                {!borrow &&
+                  r.direction === "Received" &&
+                  r.status === "APPROVED" &&
+                  r.pickupStatus === "COMPLETED" && (
+                    <button
+                      className="text-button"
+                      onClick={() => onChange(r.id, "COMPLETED")}
+                    >
+                      Mark transaction completed
+                    </button>
+                )}
+
+                {canReview && !alreadyReviewed && (
+                    <div className="review-form">
+                      <strong>Rate your experience</strong>
+
+                      <div className="review-stars">
+                        {[1, 2, 3, 4, 5].map(star => (
+                          <button
+                            type="button"
+                            key={star}
+                            className={star <= form.rating ? "star active" : "star"}
+                            onClick={() =>
+                              setReviewForms(prev => ({
+                                ...prev,
+                                [r.id]: { ...form, rating: star }
+                              }))
+                            }
+                          >
+                            ★
+                          </button>
+                        ))}
+                      </div>
+
+                      <textarea
+                        maxLength={500}
+                        placeholder="Share your experience (optional)"
+                        value={form.comment}
+                        onChange={e =>
+                          setReviewForms(prev => ({
+                            ...prev,
+                            [r.id]: {
+                              ...form,
+                              comment: e.target.value
+                            }
+                          }))
+                        }
+                      />
+
+                      <button
+                        className="primary-button"
+                        disabled={submittingId === r.id}
+                        onClick={() => submitReview(r.id)}
+                      >
+                        {submittingId === r.id ? "Submitting..." : "Submit review"}
+                      </button>
+                    </div>
+                  )}
               </div>
-
-              <span className={`status status-${r.status.toLowerCase()}`}>
-                {r.status}
-              </span>
-
-              {r.canCancel && (
-                <button
-                  className="text-button"
-                  onClick={() => onChange(r.id, "CANCELLED")}
-                >
-                  Cancel request
-                </button>
-              )}
-
-              {r.canApprove && (
-                <>
-                  <button
-                    className="text-button"
-                    onClick={() => onChange(r.id, "APPROVED")}
-                  >
-                    Accept request
-                  </button>
-
-                  <button
-                    className="text-button"
-                    onClick={() => onChange(r.id, "REJECTED")}
-                  >
-                    Reject
-                  </button>
-                </>
-              )}
-
-              {r.canComplete && r.direction === "Received" && (
-                <button
-                  className="text-button"
-                  onClick={() => onChange(r.id, "COMPLETED")}
-                >
-                  Mark completed
-                </button>
-              )}
-            </div>
-          ))}
+            );
+          })}
         </div>
       ) : (
         <div className="empty-state">
@@ -425,47 +2091,959 @@ function MyRequests({ requests, onChange, userId }) {
   );
 }
 
+
+
 function Dashboard({items,requests,data}) {
   const rows=data?.byMode||[];
   return <section className="page-section"><div className="eyebrow muted">A LITTLE GOOD GOES A LONG WAY</div><h1>Campus <i>impact.</i></h1><p className="page-subtitle">Live activity from the ReUse Campus database.</p><div className="dashboard-stats"><div><span>Total listings</span><strong>{data?.totalListings??items.length}</strong><small>Across the marketplace</small></div><div><span>Available items</span><strong>{data?.availableItems??0}</strong><small>Ready for a new owner</small></div><div><span>Your listings</span><strong>{data?.myListings??0}</strong><small>Items you've added</small></div><div><span>Pending requests</span><strong>{data?.pendingRequests??0}</strong><small>Waiting for a response</small></div></div><div className="dashboard-bottom"><div className="dash-panel"><div className="panel-title">Ways to reuse <span>LIVE DATA</span></div>{["SELL","EXCHANGE","DONATE","BORROW"].map(m=>{const n=rows.find(x=>x.mode===m)?.count||0;const total=rows.reduce((a,x)=>a+x.count,0)||1;return <div className="bar-row" key={m}><span>{modeFromApi(m)}</span><div className="bar-track"><div className={`bar-fill bar-${m.toLowerCase()}`} style={{width:`${Math.max(4,n/total*100)}%`}}/></div><b>{n}</b></div>})}</div><div className="dash-message"><div className="message-icon"><Leaf size={20}/></div><h3>Every item deserves<br/>a second life.</h3><p>Share something useful today. Someone on campus might be looking for exactly that.</p></div></div></section>;
 }
 function CreateModal({onClose,onSubmit,busy}) {
-  const [form,setForm]=useState({title:"",category:"Books",mode:"Sell",price:"",condition:"Good",description:"",image:null});
+  const [form,setForm]=useState({
+  title:"",
+  category:"Books",
+  mode:"Sell",
+  price:"",
+  condition:"Good",
+  description:"",
+  location:"",
+  images: []
+});
+
+
+
+  const [imagePreviews, setImagePreviews] = useState([]);
+  const [imageError, setImageError] = useState("");
   const update=(k,v)=>setForm(x=>({...x,[k]:v}));
   return <div className="modal-backdrop" onMouseDown={e=>e.target===e.currentTarget&&onClose()}><div className="modal"><div className="modal-head"><div><div className="eyebrow muted">GIVE IT A SECOND LIFE</div><h2>List an <i>item.</i></h2></div><button className="icon-button" onClick={onClose}><X/></button></div><form onSubmit={e=>{e.preventDefault();onSubmit(form);}} className="form-grid">
     <label className="field full">Item name<input required minLength="3" maxLength="90" value={form.title} onChange={e=>update("title",e.target.value)} placeholder="e.g. Engineering Mathematics textbook"/></label>
     <label className="field">Category<select value={form.category} onChange={e=>update("category",e.target.value)}>{categories.slice(1).map(c=><option key={c}>{c}</option>)}</select></label>
     <label className="field">Reuse method<select value={form.mode} onChange={e=>update("mode",e.target.value)}>{modes.slice(1).map(m=><option key={m}>{m}</option>)}</select></label>
-    {form.mode==="Sell"&&<label className="field">Price (₹)<input type="number" min="0" max="1000000" value={form.price} onChange={e=>update("price",e.target.value)} placeholder="e.g. 250"/></label>}
+    {form.mode==="Sell"&&<label className="field">Price (₹)<input type="number" min="0" max="1000000" value={form.price} onChange={e=>update("price",e.target.value)} placeholder="e.g. 250" onWheel={e => e.currentTarget.blur()}/></label>}
     <label className="field">Condition<select value={form.condition} onChange={e=>update("condition",e.target.value)}><option>Like new</option><option>Good</option><option>Used</option><option>Needs repair</option></select></label>
+    <label className="field full">
+      Listing location
+      <input
+        required
+        maxLength="100"
+        value={form.location}
+        onChange={e=>update("location",e.target.value)}
+        placeholder="e.g. Hostel Block A"
+      />
+    </label>
     <label className="field full">Description<textarea required minLength="5" maxLength="600" rows="3" value={form.description} onChange={e=>update("description",e.target.value)} placeholder="Add a few details about the item..."/></label>
-    <label className="field full">Item photo (optional)<input type="file" accept="image/jpeg,image/png,image/webp,image/gif" onChange={e=>update("image",e.target.files?.[0]||null)}/><small className="upload-hint">JPG, PNG, WEBP or GIF · Maximum 4 MB</small></label>
-    <div className="demo-notice full"><Sparkles size={15}/> Your listing will be saved to the PostgreSQL database.</div>
+
+    <div className="field full">
+      <label>Product photos (optional)</label>
+
+      <div className="photo-upload-grid">
+        {imagePreviews.map((preview, index) => (
+          <div className="photo-preview" key={index}>
+            <img src={preview} alt={`Product ${index + 1}`} />
+
+            {index === 0 && (
+              <span className="cover-label">Cover</span>
+            )}
+
+            <button
+              type="button"
+              className="remove-photo"
+              onClick={() => {
+                URL.revokeObjectURL(imagePreviews[index]);
+
+                setImagePreviews(prev =>
+                  prev.filter((_, i) => i !== index)
+                );
+
+                setForm(prev => ({
+                  ...prev,
+                  images: prev.images.filter((_, i) => i !== index)
+                }));
+              }}
+            >
+              <X size={14} />
+            </button>
+          </div>
+        ))}
+
+        {form.images.length < 5 && (
+          <label className="add-photo-button">
+            <Plus size={24} />
+            <span>Add photo</span>
+
+            <input
+              type="file"
+              accept="image/jpeg,image/png,image/webp,image/gif"
+              multiple
+              hidden
+              onChange={(e) => {
+                const selected = Array.from(e.target.files || []);
+                const validTypes = [
+                  "image/jpeg",
+                  "image/png",
+                  "image/webp",
+                  "image/gif"
+                ];
+
+                if (form.images.length + selected.length > 5) {
+                  setImageError("You can upload a maximum of 5 photos.");
+                  e.target.value = "";
+                  return;
+                }
+
+                if (selected.some(file => !validTypes.includes(file.type))) {
+                  setImageError("Only JPG, PNG, WEBP or GIF images are allowed.");
+                  e.target.value = "";
+                  return;
+                }
+
+                if (selected.some(file => file.size > 4 * 1024 * 1024)) {
+                  setImageError("Each photo must be smaller than 4 MB.");
+                  e.target.value = "";
+                  return;
+                }
+
+                const totalSize = [...form.images, ...selected]
+                  .reduce((total, file) => total + file.size, 0);
+
+                if (totalSize > 20 * 1024 * 1024) {
+                  setImageError("The total size of all photos must not exceed 20 MB.");
+                  e.target.value = "";
+                  return;
+                }
+
+                setImageError("");
+                setForm(prev => ({
+                  ...prev,
+                  images: [...prev.images, ...selected]
+                }));
+
+                setImagePreviews(prev => [
+                  ...prev,
+                  ...selected.map(file => URL.createObjectURL(file))
+                ]);
+
+                e.target.value = "";
+              }}
+            />
+          </label>
+        )}
+      </div>
+
+  <small className="upload-hint">
+    Upload up to 5 photos · JPG, PNG, WEBP or GIF · 4 MB per photo
+  </small>
+
+  {imageError && (
+    <small className="field-error">{imageError}</small>
+  )}
+</div>
+
+
+
+    <div className="info-banner">
+      <Sparkles size={20} />
+      <div>
+        <strong>Give your item a second life!</strong>
+        <p>
+          Add clear photos and an honest description to help fellow students find what they need.
+        </p>
+      </div>
+    </div>
+
+
     <div className="modal-actions full"><button type="button" className="secondary-button" onClick={onClose}>Cancel</button><button className="primary-button" type="submit" disabled={busy}><Plus size={16}/>{busy?" Publishing…":" Publish listing"}</button></div>
   </form></div></div>;
 }
-function EditModal({item,onClose,onSubmit,busy}) {
-  const [form,setForm]=useState({title:item.title,category:item.category,mode:item.mode,price:String(item.price||0),condition:item.condition,description:item.description||"",location:item.location||"SRM AP Campus"});
-  const update=(k,v)=>setForm(x=>({...x,[k]:v}));
-  return <div className="modal-backdrop" onMouseDown={e=>e.target===e.currentTarget&&onClose()}><div className="modal"><div className="modal-head"><div><div className="eyebrow muted">KEEP YOUR LISTING CURRENT</div><h2>Edit <i>item.</i></h2></div><button className="icon-button" onClick={onClose}><X/></button></div><form onSubmit={e=>{e.preventDefault();onSubmit(form);}} className="form-grid">
-    <label className="field full">Item name<input required minLength="3" maxLength="90" value={form.title} onChange={e=>update("title",e.target.value)}/></label>
-    <label className="field">Category<select value={form.category} onChange={e=>update("category",e.target.value)}>{categories.slice(1).map(c=><option key={c}>{c}</option>)}</select></label>
-    <label className="field">Reuse method<select value={form.mode} onChange={e=>update("mode",e.target.value)}>{modes.slice(1).map(m=><option key={m}>{m}</option>)}</select></label>
-    {form.mode==="Sell"&&<label className="field">Price (₹)<input type="number" min="0" max="1000000" value={form.price} onChange={e=>update("price",e.target.value)}/></label>}
-    <label className="field">Condition<select value={form.condition} onChange={e=>update("condition",e.target.value)}><option>Like new</option><option>Good</option><option>Used</option><option>Needs repair</option></select></label>
-    <label className="field full">Description<textarea required minLength="5" maxLength="600" rows="3" value={form.description} onChange={e=>update("description",e.target.value)}/></label>
-    <div className="modal-actions full"><button type="button" className="secondary-button" onClick={onClose}>Cancel</button><button className="primary-button" type="submit" disabled={busy}>{busy?"Saving…":"Save changes"}</button></div>
-  </form></div></div>;
+
+
+
+
+function SaveSearchModal({
+  onClose,
+  onSubmit,
+  busy,
+  initialSearch,
+  initialFilters
+}) {
+  const [name, setName] = useState(initialSearch?.name || "");
+
+  const [query, setQuery] = useState(
+    initialSearch?.query ?? initialFilters?.query ?? ""
+  );
+
+  const [category, setCategory] = useState(
+    initialSearch?.category ?? initialFilters?.category ?? "All items"
+  );
+
+  const [mode, setMode] = useState(
+    initialSearch?.mode ?? initialFilters?.mode ?? "All ways to reuse"
+  );
+
+  const handleSubmit = (e) => {
+    e.preventDefault();
+
+    onSubmit({
+      name,
+      query,
+      category,
+      mode,
+      sort: initialSearch?.sort || initialFilters?.sort || "recent"
+    });
+  };
+
+  const isEditing = Boolean(initialSearch);
+
+  return (
+    <div className="modal-backdrop" onClick={onClose}>
+      <div
+        className="modal save-search-modal"
+        onClick={e => e.stopPropagation()}
+      >
+        <div className="save-search-heading">
+          <div className="save-search-icon">
+            <Bookmark size={21} />
+          </div>
+
+          <h2>{isEditing ? "Edit saved search" : "Save this search"}</h2>
+
+          <p>
+            {isEditing
+              ? "Update your search preferences whenever you need."
+              : "Save your current filters and get notified about matching listings."}
+          </p>
+        </div>
+
+        <form className="save-search-form" onSubmit={handleSubmit}>
+          <div className="save-search-field">
+            <label>Name your search</label>
+            <input
+              type="text"
+              value={name}
+              onChange={e => setName(e.target.value)}
+              placeholder="e.g. Java textbooks"
+              maxLength={60}
+              required
+              autoFocus
+            />
+            <small>A personal name to recognize this search later.</small>
+          </div>
+
+          <div className="save-search-field">
+            <label>What are you looking for?</label>
+            <input
+              type="text"
+              value={query}
+              onChange={e => setQuery(e.target.value)}
+              placeholder="Enter a keyword, or leave blank"
+            />
+          </div>
+
+          <div className="save-search-field">
+            <label>Item category</label>
+            <select
+              value={category}
+              onChange={e => setCategory(e.target.value)}
+            >
+              {[
+                "All items",
+                "Books",
+                "Electronics",
+                "Stationery",
+                "Hostel essentials"
+              ].map(option => (
+                <option key={option} value={option}>
+                  {option}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="save-search-field">
+            <label>How would you like to reuse it?</label>
+            <select
+              value={mode}
+              onChange={e => setMode(e.target.value)}
+            >
+              {[
+                "All ways to reuse",
+                "Sell",
+                "Exchange",
+                "Donate",
+                "Borrow"
+              ].map(option => (
+                <option key={option} value={option}>
+                  {option}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="save-search-actions">
+            <button
+              type="button"
+              className="secondary-button"
+              onClick={onClose}
+              disabled={busy}
+            >
+              Cancel
+            </button>
+
+            <button
+              type="submit"
+              className="primary-button"
+              disabled={busy || !name.trim()}
+            >
+              <Bookmark size={16} />
+              {busy
+                ? "Saving..."
+                : isEditing
+                  ? "Update search"
+                  : "Save search"}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
 }
-function DetailModal({item,onClose,onRequest,busy,own}) {
-  return <div className="modal-backdrop" onMouseDown={e=>e.target===e.currentTarget&&onClose()}><div className="modal detail-modal"><div className="modal-head"><div className="eyebrow muted">ITEM DETAILS</div><button className="icon-button" onClick={onClose}><X/></button></div><div className={`detail-visual item-visual ${item.tone}`}>{item.imageUrl?<img className="item-photo" src={`${API}${item.imageUrl}`} alt={item.title}/>:<span>{emojiFor(item)}</span>}<span className={`mode-tag mode-${item.mode.toLowerCase()}`}>{item.mode}</span></div><div className="detail-content"><div className="item-category">{item.category} · {item.condition}</div><h2>{item.title}</h2><div className="detail-price">{money(item.price)}</div><p>{item.description||"No additional description provided."}</p><div className="detail-owner"><span className="avatar">{item.initials}</span><div><strong>{item.owner}</strong><small><MapPin size={12}/> {item.location}</small></div><span className="posted">{item.posted}</span></div><div className="demo-notice"><MessageCircle size={15}/> Requests are stored in the database and appear in both students' request lists.</div><div className="modal-actions"><button className="secondary-button" onClick={onClose}>Close</button>{!own&&<button className="primary-button" disabled={busy} onClick={()=>onRequest(item)}><ArrowUpRight size={16}/> {busy?"Sending…":`Send ${item.mode.toLowerCase()} request`}</button>}</div></div></div></div>;
+
+
+
+
+
+function EditModal({ item, onClose, onSubmit, busy }) {
+  const [form, setForm] = useState({
+    title: item.title,
+    category: item.category,
+    mode: item.mode,
+    price: String(item.price || 0),
+    condition: item.condition,
+    description: item.description || "",
+    location: item.location || "SRM AP Campus"
+  });
+
+  const [existingImageUrls, setExistingImageUrls] = useState(
+    item.imageUrls?.length
+      ? item.imageUrls
+      : item.imageUrl
+        ? [item.imageUrl]
+        : []
+  );
+
+  const [newImages, setNewImages] = useState([]);
+  const [imagePreviews, setImagePreviews] = useState([]);
+  const [imageError, setImageError] = useState("");
+
+  const update = (k, v) =>
+    setForm(x => ({ ...x, [k]: v }));
+
+  const removeExistingImage = (index) => {
+    setExistingImageUrls(prev =>
+      prev.filter((_, i) => i !== index)
+    );
+  };
+
+  const removeNewImage = (index) => {
+    URL.revokeObjectURL(imagePreviews[index]);
+
+    setNewImages(prev =>
+      prev.filter((_, i) => i !== index)
+    );
+
+    setImagePreviews(prev =>
+      prev.filter((_, i) => i !== index)
+    );
+  };
+
+  const handleImageSelection = (e) => {
+    const selected = Array.from(e.target.files || []);
+    const validTypes = [
+      "image/jpeg",
+      "image/png",
+      "image/webp",
+      "image/gif"
+    ];
+
+    if (existingImageUrls.length + newImages.length + selected.length > 5) {
+      setImageError("You can upload a maximum of 5 photos.");
+      e.target.value = "";
+      return;
+    }
+
+    if (selected.some(file => !validTypes.includes(file.type))) {
+      setImageError("Only JPG, PNG, WEBP or GIF images are allowed.");
+      e.target.value = "";
+      return;
+    }
+
+    if (selected.some(file => file.size > 4 * 1024 * 1024)) {
+      setImageError("Each photo must be smaller than 4 MB.");
+      e.target.value = "";
+      return;
+    }
+
+    const totalSize = [...newImages, ...selected].reduce(
+      (total, file) => total + file.size,
+      0
+    );
+
+    if (totalSize > 20 * 1024 * 1024) {
+      setImageError("The total size of new photos must not exceed 20 MB.");
+      e.target.value = "";
+      return;
+    }
+
+    setImageError("");
+
+    setNewImages(prev => [...prev, ...selected]);
+
+    setImagePreviews(prev => [
+      ...prev,
+      ...selected.map(file => URL.createObjectURL(file))
+    ]);
+
+    e.target.value = "";
+  };
+
+  const handleSubmit = (e) => {
+    e.preventDefault();
+
+    onSubmit({
+      ...form,
+      existingImageUrls,
+      newImages
+    });
+  };
+
+  return (
+    <div
+      className="modal-backdrop"
+      onMouseDown={e =>
+        e.target === e.currentTarget && onClose()
+      }
+    >
+      <div className="modal">
+        <div className="modal-head">
+          <div>
+            <div className="eyebrow muted">
+              KEEP YOUR LISTING CURRENT
+            </div>
+            <h2>Edit <i>item.</i></h2>
+          </div>
+
+          <button
+            className="icon-button"
+            type="button"
+            onClick={onClose}
+          >
+            <X />
+          </button>
+        </div>
+
+        <form onSubmit={handleSubmit} className="form-grid">
+          <label className="field full">
+            Item name
+            <input
+              required
+              minLength="3"
+              maxLength="90"
+              value={form.title}
+              onChange={e => update("title", e.target.value)}
+            />
+          </label>
+
+          <label className="field">
+            Category
+            <select
+              value={form.category}
+              onChange={e => update("category", e.target.value)}
+            >
+              {categories.slice(1).map(c => (
+                <option key={c}>{c}</option>
+              ))}
+            </select>
+          </label>
+
+          <label className="field">
+            Reuse method
+            <select
+              value={form.mode}
+              onChange={e => update("mode", e.target.value)}
+            >
+              {modes.slice(1).map(m => (
+                <option key={m}>{m}</option>
+              ))}
+            </select>
+          </label>
+
+          {form.mode === "Sell" && (
+            <label className="field">
+              Price (₹)
+              <input
+                type="number"
+                min="0"
+                max="1000000"
+                value={form.price}
+                onChange={e => update("price", e.target.value)}
+                onWheel={e => e.currentTarget.blur()}
+              />
+            </label>
+          )}
+
+          <label className="field">
+            Condition
+            <select
+              value={form.condition}
+              onChange={e => update("condition", e.target.value)}
+            >
+              <option>Like new</option>
+              <option>Good</option>
+              <option>Used</option>
+              <option>Needs repair</option>
+            </select>
+          </label>
+
+          <label className="field full">
+            Description
+            <textarea
+              required
+              minLength="5"
+              maxLength="600"
+              rows="3"
+              value={form.description}
+              onChange={e => update("description", e.target.value)}
+            />
+          </label>
+
+          <div className="field full">
+            <label>Product photos</label>
+
+            <div className="photo-upload-grid">
+              {existingImageUrls.map((url, index) => (
+                <div className="photo-preview" key={url}>
+                  <img
+                    src={`${API}${url}`}
+                    alt={`Existing product ${index + 1}`}
+                  />
+
+                  {index === 0 && newImages.length === 0 && (
+                    <span className="cover-label">Cover</span>
+                  )}
+
+                  <button
+                    type="button"
+                    className="remove-photo"
+                    onClick={() => removeExistingImage(index)}
+                  >
+                    <X size={14} />
+                  </button>
+                </div>
+              ))}
+
+              {newImages.map((file, index) => (
+                <div className="photo-preview" key={imagePreviews[index]}>
+                  <img
+                    src={imagePreviews[index]}
+                    alt={`New product ${index + 1}`}
+                  />
+
+                  {existingImageUrls.length === 0 && index === 0 && (
+                    <span className="cover-label">Cover</span>
+                  )}
+
+                  <button
+                    type="button"
+                    className="remove-photo"
+                    onClick={() => removeNewImage(index)}
+                  >
+                    <X size={14} />
+                  </button>
+                </div>
+              ))}
+
+              {existingImageUrls.length + newImages.length < 5 && (
+                <label className="add-photo-button">
+                  <Plus size={24} />
+                  <span>Add photo</span>
+
+                  <input
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp,image/gif"
+                    multiple
+                    hidden
+                    onChange={handleImageSelection}
+                  />
+                </label>
+              )}
+            </div>
+
+            <small className="upload-hint">
+              Up to 5 photos · 4 MB per photo · JPG, PNG, WEBP or GIF
+            </small>
+
+            {imageError && (
+              <small className="field-error">{imageError}</small>
+            )}
+          </div>
+
+          <div className="modal-actions full">
+            <button
+              type="button"
+              className="secondary-button"
+              onClick={onClose}
+            >
+              Cancel
+            </button>
+
+            <button
+              className="primary-button"
+              type="submit"
+              disabled={busy}
+            >
+              {busy ? "Saving…" : "Save changes"}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
 }
+
+
+function ReportModal({ target, onClose, onSubmit, busy }) {
+  const [reason, setReason] = useState("");
+  const [description, setDescription] = useState("");
+
+  const reasons = [
+    ["SPAM", "Spam or misleading promotion"],
+    ["SCAM", "Scam or fraudulent activity"],
+    ["INAPPROPRIATE_CONTENT", "Inappropriate content"],
+    ["PROHIBITED_ITEM", "Prohibited item"],
+    ["MISLEADING_INFORMATION", "Misleading information"],
+    ["HARASSMENT", "Harassment or abusive behaviour"],
+    ["FAKE_PROFILE", "Fake or suspicious profile"],
+    ["OTHER", "Other"]
+  ];
+
+  const isListing = target.target === "LISTING";
+
+  return (
+    <div
+      className="modal-backdrop"
+      onMouseDown={e =>
+        e.target === e.currentTarget && onClose()
+      }
+    >
+      <div className="modal report-modal">
+        <div className="modal-head">
+          <div>
+            <div className="eyebrow muted">HELP KEEP CAMPUS SAFE</div>
+            <h2>Report <i>{isListing ? "listing." : "user."}</i></h2>
+          </div>
+
+          <button
+            type="button"
+            className="icon-button"
+            onClick={onClose}
+          >
+            <X />
+          </button>
+        </div>
+
+        <form
+          className="form-grid"
+          onSubmit={e => {
+            e.preventDefault();
+            onSubmit({
+              target: target.target,
+              reason,
+              description,
+              itemId: target.itemId,
+              reportedUserId: target.reportedUserId
+            });
+          }}
+        >
+          <p className="report-intro full">
+            Tell us why you're reporting this {isListing ? "listing" : "user"}.
+            Reports are reviewed to help maintain a safe campus community.
+          </p>
+
+          <label className="field full">
+            Reason for reporting
+            <select
+              required
+              value={reason}
+              onChange={e => setReason(e.target.value)}
+            >
+              <option value="">Select a reason</option>
+              {reasons.map(([value, label]) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          <label className="field full">
+            Additional details (optional)
+            <textarea
+              rows="4"
+              maxLength="500"
+              value={description}
+              onChange={e => setDescription(e.target.value)}
+              placeholder="Tell us a little more about the issue..."
+            />
+            <small>{description.length}/500 characters</small>
+          </label>
+
+          <div className="modal-actions full">
+            <button
+              type="button"
+              className="secondary-button"
+              onClick={onClose}
+            >
+              Cancel
+            </button>
+
+            <button
+              type="submit"
+              className="primary-button"
+              disabled={busy || !reason}
+            >
+              <Flag size={15} />
+              {busy ? "Submitting..." : "Submit report"}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+
+
+function DetailModal({
+  item,
+  onClose,
+  onRequest,
+  busy,
+  own,
+  currentUserId,
+  onSellerClick,
+  onReportListing
+}) {
+  const [dueDate, setDueDate] = useState("");
+  const [activeImageIndex, setActiveImageIndex] = useState(0);
+
+  const today = new Date();
+  const minDate = [
+    today.getFullYear(),
+    String(today.getMonth() + 1).padStart(2, "0"),
+    String(today.getDate()).padStart(2, "0")
+  ].join("-");
+
+  return (
+    <div
+      className="modal-backdrop"
+      onMouseDown={e => e.target === e.currentTarget && onClose()}
+    >
+      <div className="modal seller-profile-modal">
+        <div className="modal-head">
+          <div className="eyebrow muted">ITEM DETAILS</div>
+          <button className="icon-button" onClick={onClose}>
+            <X />
+          </button>
+        </div>
+
+
+      <div className={`detail-visual item-visual ${item.tone}`}>
+        {item.imageUrls?.length > 0 ? (
+          <>
+            <img
+              className="item-photo"
+              src={`${API}${item.imageUrls[activeImageIndex]}`}
+              alt={`${item.title} - Photo ${activeImageIndex + 1}`}
+            />
+
+            {item.imageUrls.length > 1 && (
+              <>
+                <button
+                  type="button"
+                  className="gallery-arrow gallery-prev"
+                  onClick={() =>
+                    setActiveImageIndex(prev =>
+                      prev === 0 ? item.imageUrls.length - 1 : prev - 1
+                    )
+                  }
+                >
+                  ‹
+                </button>
+
+                <button
+                  type="button"
+                  className="gallery-arrow gallery-next"
+                  onClick={() =>
+                    setActiveImageIndex(prev =>
+                      prev === item.imageUrls.length - 1 ? 0 : prev + 1
+                    )
+                  }
+                >
+                  ›
+                </button>
+
+                <span className="gallery-counter">
+                  {activeImageIndex + 1} / {item.imageUrls.length}
+                </span>
+              </>
+            )}
+          </>
+        ) : (
+          <span>{emojiFor(item)}</span>
+        )}
+
+        <span className={`mode-tag mode-${item.mode.toLowerCase()}`}>
+          {item.mode}
+        </span>
+      </div>
+
+
+        <div className="detail-content">
+          <div className="item-category">
+            {item.category} · {item.condition}
+          </div>
+
+          <h2>{item.title}</h2>
+          <div className="detail-price">{money(item.price)}</div>
+
+          <div className="detail-availability">
+            <span className={`status status-${String(item.status).toLowerCase()}`}>
+              {item.status || "Available"}
+            </span>
+          </div>
+
+          <p>{item.description || "No additional description provided."}</p>
+
+
+          <div className="detail-owner">
+            <button
+              type="button"
+              className="seller-profile-trigger"
+              onClick={() => onSellerClick(item.ownerId)}
+              disabled={!item.ownerId}
+            >
+              <span className="avatar">{item.initials}</span>
+              <div>
+                <strong>{item.owner}</strong>
+                <small><MapPin size={12} /> {item.location}</small>
+              </div>
+            </button>
+
+            <span className="posted">{item.posted}</span>
+          </div>
+
+          {!own && (
+            <button
+              type="button"
+              className="report-button"
+              onClick={() => onReportListing(item.id)}
+            >
+              <Flag size={14} />
+              Report listing
+            </button>
+          )}
+
+          {!own && item.ownerPhone && (
+            <div className="seller-contact">
+              <div>
+                <strong>Contact seller</strong>
+                <p>{item.ownerPhone}</p>
+              </div>
+
+              <div className="seller-contact-actions">
+                <a href={`tel:${item.ownerPhone}`} className="secondary-button">
+                  <Phone size={16} />
+                  Call
+                </a>
+
+                <a
+                  href={`https://wa.me/${item.ownerPhone.replace(/\D/g, "").length === 10 ? "91" : ""}${item.ownerPhone.replace(/\D/g, "")}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="primary-button"
+                >
+                  <MessageCircle size={16} />
+                  WhatsApp
+                </a>
+              </div>
+            </div>
+          )}
+
+
+          {!own && item.mode === "Borrow" && (
+            <label className="field">
+              <span>Proposed return date</span>
+              <input
+                type="date"
+                min={minDate}
+                value={dueDate}
+                onChange={e => setDueDate(e.target.value)}
+                required
+              />
+              <small>Please choose when you expect to return this item.</small>
+            </label>
+          )}
+
+
+          <div className="info-banner">
+            <Handshake size={18} />
+            <div>
+              <strong>Good things start with sharing!</strong>
+              <p>
+                Send your request and connect directly with another
+                student on campus.
+              </p>
+            </div>
+          </div>
+
+
+          <div className="modal-actions">
+            <button className="secondary-button" onClick={onClose}>
+              Close
+            </button>
+
+            {!own && (
+              <button
+                className="primary-button"
+                disabled={busy || (item.mode === "Borrow" && !dueDate)}
+                onClick={() => onRequest(item, dueDate)}
+              >
+                <ArrowUpRight size={16} />
+                {busy ? "Sending…" : `Send ${item.mode.toLowerCase()} request`}
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+
 
 function ProfileModal({ user, mode, onClose, onSave, onPasswordChange }) {
   const [name, setName] = useState(user.name || "");
+  const [phone, setPhone] = useState(user.phone || "");
+  const [department, setDepartment] = useState(user.department || "");
+  const [studyYear, setStudyYear] = useState(user.studyYear || "");
+  const [bio, setBio] = useState(user.bio || "");
+  const [avatarUrl, setAvatarUrl] = useState(user.avatarUrl || "");
+  const [avatarFile, setAvatarFile] = useState(null);
+  const [avatarPreview, setAvatarPreview] = useState(user.avatarUrl || "");
+
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
+
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
 
@@ -491,7 +3069,21 @@ function ProfileModal({ user, mode, onClose, onSave, onPasswordChange }) {
       if (isPassword) {
         await onPasswordChange(currentPassword, newPassword);
       } else {
-        await onSave(name.trim());
+
+      const formData = new FormData();
+
+      formData.append("name", name.trim());
+      formData.append("phone", phone.trim());
+      formData.append("department", department.trim());
+      formData.append("studyYear", studyYear || "");
+      formData.append("bio", bio.trim());
+
+      if (avatarFile) {
+        formData.append("avatar", avatarFile);
+      }
+
+      await onSave(formData);
+
       }
     } catch (err) {
       setError(err.message || "Something went wrong.");
@@ -510,21 +3102,38 @@ function ProfileModal({ user, mode, onClose, onSave, onPasswordChange }) {
           <div>
             <div className="eyebrow muted">YOUR ACCOUNT</div>
             <h2>
-              {isPassword ? <>Change <i>password.</i></> : <>Your <i>profile.</i></>}
+              {isPassword
+                ? <>Change <i>password.</i></>
+                : <>Your <i>profile.</i></>}
             </h2>
           </div>
+
           <button className="icon-button" onClick={onClose}>
-            <X/>
+            <X />
           </button>
         </div>
 
         {!isPassword && (
           <div className="profile-summary">
-            <div className="avatar profile-large">
-              {initials(user.name)}
-            </div>
+
+        <div className="avatar profile-large">
+          {avatarPreview ? (
+            <img
+              src={
+                avatarPreview.startsWith("blob:") ||
+                avatarPreview.startsWith("http")
+                  ? avatarPreview
+                  : `${API}${avatarPreview}`
+              }
+              alt="Profile preview"
+            />
+          ) : (
+            name.trim().charAt(0).toUpperCase()
+          )}
+        </div>
+
             <div>
-              <strong>{user.name}</strong>
+              <strong>{name || user.name}</strong>
               <small>ReUse Campus member</small>
             </div>
           </div>
@@ -554,6 +3163,111 @@ function ProfileModal({ user, mode, onClose, onSave, onPasswordChange }) {
                 />
                 <small className="upload-hint">
                   Your registered email cannot be changed here.
+                </small>
+              </label>
+
+              <label className="field">
+                Phone number
+                <input
+                  type="tel"
+                  maxLength={20}
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
+                  placeholder="Your phone number"
+                />
+              </label>
+
+              <label className="field">
+                Department
+                <input
+                  maxLength={80}
+                  value={department}
+                  onChange={(e) => setDepartment(e.target.value)}
+                  placeholder="e.g. CSE - AIFT"
+                />
+              </label>
+
+              <label className="field">
+                Study year
+                <select
+                  value={studyYear}
+                  onChange={(e) => setStudyYear(e.target.value)}
+                >
+                  <option value="">Select year</option>
+                  <option value="1">1st Year</option>
+                  <option value="2">2nd Year</option>
+                  <option value="3">3rd Year</option>
+                  <option value="4">4th Year</option>
+                </select>
+              </label>
+
+
+
+              <div className="field full">
+                Profile picture
+
+                <div className="avatar-upload-area">
+                  <div className="avatar profile-large">
+                    {avatarPreview ? (
+                      <img
+                        src={
+                          avatarPreview.startsWith("blob:") ||
+                          avatarPreview.startsWith("http")
+                            ? avatarPreview
+                            : `${API}${avatarPreview}`
+                        }
+                        alt="Profile preview"
+                      />
+                    ) : (
+                      name.trim().charAt(0).toUpperCase()
+                    )}
+                  </div>
+
+                  <div className="avatar-upload-controls">
+                    <label className="avatar-upload-button">
+                      {avatarPreview ? "Change photo" : "Choose photo"}
+
+                      <input
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp,image/gif"
+                        hidden
+                        onChange={(e) => {
+                          const file = e.target.files?.[0];
+                          if (!file) return;
+
+                          if (file.size > 4 * 1024 * 1024) {
+                            setError("Profile picture must be smaller than 4 MB.");
+                            e.target.value = "";
+                            return;
+                          }
+
+                          setError("");
+                          setAvatarFile(file);
+                          setAvatarPreview(URL.createObjectURL(file));
+                        }}
+                      />
+                    </label>
+
+                    <small className="upload-hint">
+                      JPG, PNG, WEBP or GIF · Maximum 4 MB
+                    </small>
+                  </div>
+                </div>
+              </div>
+
+
+
+              <label className="field full">
+                About me
+                <textarea
+                  rows={3}
+                  maxLength={300}
+                  value={bio}
+                  onChange={(e) => setBio(e.target.value)}
+                  placeholder="Tell other students a little about yourself..."
+                />
+                <small className="upload-hint">
+                  Maximum 300 characters.
                 </small>
               </label>
             </>
@@ -595,7 +3309,9 @@ function ProfileModal({ user, mode, onClose, onSave, onPasswordChange }) {
             </>
           )}
 
-          {error && <div className="auth-error full">{error}</div>}
+          {error && (
+            <div className="auth-error full">{error}</div>
+          )}
 
           <div className="modal-actions full">
             <button
@@ -624,4 +3340,9 @@ function ProfileModal({ user, mode, onClose, onSave, onPasswordChange }) {
   );
 }
 
-createRoot(document.getElementById("root")).render(<App/>);
+
+createRoot(document.getElementById("root")).render(
+  <BrowserRouter>
+    <App />
+  </BrowserRouter>
+);

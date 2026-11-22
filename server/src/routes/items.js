@@ -5,7 +5,11 @@ import { fileURLToPath } from 'url';
 import { z } from 'zod';
 import { prisma } from '../db.js';
 import { requireAuth } from '../middleware/auth.js';
+import fs from 'node:fs/promises';
 
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
 const router = Router();
 const here = path.dirname(fileURLToPath(import.meta.url));
 const uploadDir = path.resolve(here, '../../uploads');
@@ -13,14 +17,23 @@ const storage = multer.diskStorage({
   destination: uploadDir,
   filename: (req, file, cb) => cb(null, `${Date.now()}-${Math.round(Math.random()*1e9)}${path.extname(file.originalname).toLowerCase()}`)
 });
+
 const upload = multer({
-  storage, limits: { fileSize: 4 * 1024 * 1024 },
+  storage,
+  limits: {
+    fileSize: 4 * 1024 * 1024,
+    files: 5
+  },
   fileFilter: (req, file, cb) => {
-    if (/^image\/(jpeg|png|webp|gif)$/.test(file.mimetype)) cb(null, true);
-    else cb(new Error('Only JPG, PNG, WEBP or GIF images are allowed.'));
+    if (/^image\/(jpeg|png|webp|gif)$/.test(file.mimetype)) {
+      cb(null, true);
+    } else {
+      cb(new Error('Only JPG, PNG, WEBP or GIF images are allowed.'));
+    }
   }
 });
-const include = { owner: { select: { id: true, name: true } } };
+
+const include = { owner: { select: { id: true, phone: true, name: true } } };
 const schema = z.object({
   title: z.string().trim().min(3).max(90),
   description: z.string().trim().min(5).max(600),
@@ -55,18 +68,114 @@ router.get('/mine', requireAuth, async (req, res, next) => {
   } catch (error) { next(error); }
 });
 
-router.post('/', requireAuth, upload.single('image'), async (req, res, next) => {
+
+router.post('/', requireAuth, upload.array('images', 5), async (req, res, next) => {
   try {
     const parsed = schema.safeParse(req.body);
-    if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0].message });
+
+    if (!parsed.success) {
+      return res.status(400).json({
+        error: parsed.error.issues[0].message
+      });
+    }
+
     const data = parsed.data;
+    const files = req.files || [];
+
+    const totalSize = files.reduce((total, file) => total + file.size, 0);
+
+    if (totalSize > 20 * 1024 * 1024) {
+      return res.status(400).json({
+        error: 'The total size of all images must not exceed 20 MB.'
+      });
+    }
+
+    const imageUrls = files.map(file => `/uploads/${file.filename}`);
+
     const item = await prisma.item.create({
-      data: { ...data, price: data.mode === 'SELL' ? data.price : 0, ownerId: req.user.sub, imageUrl: req.file ? `/uploads/${req.file.filename}` : null },
+      data: {
+        ...data,
+        price: data.mode === 'SELL' ? data.price : 0,
+        ownerId: req.user.sub,
+        imageUrl: imageUrls[0] || null,
+        imageUrls
+      },
       include
     });
+
+    // Find saved searches matching this newly created listing
+    try {
+      const savedSearches = await prisma.savedSearch.findMany({
+        where: {
+          userId: { not: req.user.sub }
+        },
+        select: {
+          userId: true,
+          name: true,
+          query: true,
+          category: true,
+          mode: true
+        }
+      });
+
+      const modeMap = {
+        "All ways to reuse": null,
+        "Sell": "SELL",
+        "Exchange": "EXCHANGE",
+        "Donate": "DONATE",
+        "Borrow": "BORROW"
+      };
+
+      const matchingUserIds = new Set();
+
+      for (const search of savedSearches) {
+        const keyword = search.query?.trim().toLowerCase() || "";
+
+        const keywordMatches =
+          !keyword ||
+          `${item.title} ${item.description}`
+            .toLowerCase()
+            .includes(keyword);
+
+        const categoryMatches =
+          !search.category ||
+          search.category === "All items" ||
+          search.category.toLowerCase() === item.category.toLowerCase();
+
+        const expectedMode = modeMap[search.mode];
+
+        const modeMatches =
+          !expectedMode || expectedMode === item.mode;
+
+        if (keywordMatches && categoryMatches && modeMatches) {
+          matchingUserIds.add(search.userId);
+        }
+      }
+
+      // Send only one notification per user for this listing
+      if (matchingUserIds.size > 0) {
+        await prisma.notification.createMany({
+          data: [...matchingUserIds].map(userId => ({
+            userId,
+            itemId: item.id,
+            title: "New matching listing!",
+            message: `"${item.title}" matches one of your saved searches.`,
+            type: "SAVED_SEARCH_MATCH"
+          }))
+        });
+      }
+    } catch (notificationError) {
+      // A notification failure should not undo a successful listing.
+      console.error("Saved search notification error:", notificationError);
+    }
+
+
     res.status(201).json({ item });
-  } catch (error) { next(error); }
+  } catch (error) {
+    next(error);
+  }
 });
+
 
 router.get('/:id', async (req, res, next) => {
   try {
@@ -76,17 +185,139 @@ router.get('/:id', async (req, res, next) => {
   } catch (error) { next(error); }
 });
 
-router.patch('/:id', requireAuth, async (req, res, next) => {
-  try {
-    const current = await prisma.item.findUnique({ where: { id: req.params.id } });
-    if (!current) return res.status(404).json({ error: 'Item not found.' });
-    if (current.ownerId !== req.user.sub) return res.status(403).json({ error: 'Only the owner can edit this listing.' });
-    const parsed = schema.partial().safeParse(req.body);
-    if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0].message });
-    const item = await prisma.item.update({ where: { id: req.params.id }, data: parsed.data, include });
-    res.json({ item });
-  } catch (error) { next(error); }
-});
+
+router.patch(
+  '/:id',
+  requireAuth,
+  upload.array('images', 5),
+  async (req, res, next) => {
+    const uploadedFiles = req.files || [];
+
+    try {
+      const current = await prisma.item.findUnique({
+        where: { id: req.params.id }
+      });
+
+      if (!current) {
+        return res.status(404).json({ error: 'Item not found.' });
+      }
+
+      if (current.ownerId !== req.user.sub) {
+        return res.status(403).json({
+          error: 'Only the owner can edit this listing.'
+        });
+      }
+
+      const parsed = schema.partial().safeParse(req.body);
+
+      if (!parsed.success) {
+        return res.status(400).json({
+          error: parsed.error.issues[0].message
+        });
+      }
+
+      let requestedImageUrls;
+
+      try {
+        requestedImageUrls = JSON.parse(
+          req.body.existingImageUrls || '[]'
+        );
+      } catch {
+        return res.status(400).json({
+          error: 'Invalid existing image data.'
+        });
+      }
+
+      if (
+        !Array.isArray(requestedImageUrls) ||
+        !requestedImageUrls.every(url => typeof url === 'string')
+      ) {
+        return res.status(400).json({
+          error: 'Invalid existing image data.'
+        });
+      }
+
+      const currentImageUrls = current.imageUrls?.length
+        ? current.imageUrls
+        : current.imageUrl
+          ? [current.imageUrl]
+          : [];
+
+      const retainedImages = requestedImageUrls.filter(url =>
+        currentImageUrls.includes(url)
+      );
+
+      if (retainedImages.length !== requestedImageUrls.length) {
+        return res.status(400).json({
+          error: 'Invalid image selection.'
+        });
+      }
+
+      const totalSize = uploadedFiles.reduce(
+        (total, file) => total + file.size,
+        0
+      );
+
+      if (totalSize > 20 * 1024 * 1024) {
+        return res.status(400).json({
+          error: 'The total size of new photos must not exceed 20 MB.'
+        });
+      }
+
+      const newImageUrls = uploadedFiles.map(
+        file => `/uploads/${file.filename}`
+      );
+
+      const imageUrls = [...retainedImages, ...newImageUrls];
+
+      if (imageUrls.length > 5) {
+        return res.status(400).json({
+          error: 'A listing can have a maximum of 5 photos.'
+        });
+      }
+
+      const item = await prisma.item.update({
+        where: { id: req.params.id },
+        data: {
+          ...parsed.data,
+          price:
+            (parsed.data.mode ?? current.mode) === 'BORROW'
+              ? 0
+              : (parsed.data.price ?? current.price),
+          imageUrls,
+          imageUrl: imageUrls[0] || null
+        },
+        include
+      });
+
+      // Remove photo files that the seller deleted.
+      const removedImages = currentImageUrls.filter(
+        url => !imageUrls.includes(url)
+      );
+
+      const uploadDir = path.join(__dirname, '../../uploads');
+
+      await Promise.all(
+        removedImages.map(url =>
+          fs.unlink(path.join(uploadDir, path.basename(url)))
+            .catch(() => {})
+        )
+      );
+
+      res.json({ item });
+    } catch (error) {
+      // Clean up newly uploaded files if the update fails.
+      await Promise.all(
+        uploadedFiles.map(file =>
+          fs.unlink(file.path).catch(() => {})
+        )
+      );
+
+      next(error);
+    }
+  }
+);
+
 
 router.delete('/:id', requireAuth, async (req, res, next) => {
   try {

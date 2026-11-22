@@ -1,4 +1,3 @@
-
 generator client {
   provider = "prisma-client-js"
 }
@@ -33,54 +32,253 @@ enum RequestStatus {
   APPROVED
   REJECTED
   CANCELLED
+  RETURN_REQUESTED
+  RETURNED
   COMPLETED
 }
 
+enum PickupStatus {
+  NOT_SCHEDULED
+  PROPOSED
+  CONFIRMED
+  COMPLETED
+}
+
+enum PickupProposalStatus {
+  PENDING
+  ACCEPTED
+  SUPERSEDED
+}
+
+enum ReportTarget {
+  LISTING
+  USER
+}
+
+enum ReportReason {
+  SPAM
+  SCAM
+  INAPPROPRIATE_CONTENT
+  PROHIBITED_ITEM
+  MISLEADING_INFORMATION
+  HARASSMENT
+  FAKE_PROFILE
+  OTHER
+}
+
+enum ReportStatus {
+  PENDING
+  REVIEWED
+  RESOLVED
+  DISMISSED
+}
+
 model User {
-  id            String    @id @default(cuid())
-  name          String
-  email         String    @unique
-  passwordHash  String
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
+  id           String   @id @default(cuid())
+  name         String
+  email        String   @unique
+  passwordHash String
+
+  phone        String?
+  department   String?
+  studyYear    Int?
+  bio          String?
+  avatarUrl    String?
+
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
   items         Item[]
-  sentRequests  Request[] @relation("Requester")
-  ownedRequests Request[] @relation("Owner")
+  sentRequests  Request[]      @relation("Requester")
+  ownedRequests Request[]      @relation("Owner")
+  notifications Notification[]
+  favorites     Favorite[]
+  savedSearches SavedSearch[]
+
+  reviewsGiven    Review[] @relation("ReviewerReviews")
+  reviewsReceived Review[] @relation("SellerReviews")
+
+  reportsMade     Report[] @relation("ReportReporter")
+  reportsAgainst  Report[] @relation("ReportedUser")
+
+  pickupProposals PickupProposal[] @relation("PickupProposalSender")
 }
 
 model Item {
-  id          String         @id @default(cuid())
+  id          String        @id @default(cuid())
   title       String
   description String
   category    String
-  location    String?
   mode        ItemMode
-  status      ItemStatus     @default(AVAILABLE)
-  condition   ItemCondition
-  price       Float?
+  price       Float         @default(0)
+  condition   ItemCondition @default(GOOD)
   imageUrl    String?
-  returnDate  DateTime?
-  createdAt   DateTime       @default(now())
-  updatedAt   DateTime       @updatedAt
-  ownerId     String
-  owner       User           @relation(fields: [ownerId], references: [id], onDelete: Cascade)
-  requests    Request[]
+  imageUrls   String[]      @default([])
+  location    String?
+  status      ItemStatus    @default(AVAILABLE)
+
+  ownerId  String
+  owner    User      @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  requests Request[]
+  favorites Favorite[]
+  reports Report[]
+  notifications Notification[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([category, status])
+  @@index([ownerId])
+  @@index([createdAt])
+}
+
+model Request {
+  id                String        @id @default(cuid())
+  itemId            String
+  requesterId       String
+  ownerId           String
+  type              ItemMode
+  status            RequestStatus @default(PENDING)
+  message           String?
+  dueDate           DateTime?
+  returnRequestedAt DateTime?
+  returnedAt        DateTime?
+  overdueNotifiedAt DateTime?
+
+  pickupStatus              PickupStatus @default(NOT_SCHEDULED)
+  buyerHandoverConfirmedAt  DateTime?
+  sellerHandoverConfirmedAt DateTime?
+
+  pickupProposals PickupProposal[]
+
+  item      Item @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  requester User @relation("Requester", fields: [requesterId], references: [id], onDelete: Cascade)
+  owner     User @relation("Owner", fields: [ownerId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([itemId, requesterId])
+  @@index([ownerId, status])
+  @@index([requesterId, status])
+  reviews Review[]
 }
 
 
-model Request {
-  id          String        @id @default(cuid())
-  message     String?
-  type        ItemMode
-  dueDate     DateTime?
-  status      RequestStatus @default(PENDING)
-  createdAt   DateTime      @default(now())
-  updatedAt   DateTime      @updatedAt
-  itemId      String
-  requesterId String
-  ownerId     String
-  item        Item          @relation(fields: [itemId], references: [id], onDelete: Cascade)
-  requester   User          @relation("Requester", fields: [requesterId], references: [id], onDelete: Cascade)
-  owner       User          @relation("Owner", fields: [ownerId], references: [id], onDelete: Cascade)
+model Notification {
+  id        String   @id @default(cuid())
+  userId    String
+  itemId    String?
+  title     String
+  message   String
+  type      String   @default("GENERAL")
+  isRead    Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  item Item? @relation(fields: [itemId], references: [id], onDelete: SetNull)
+
+  @@index([userId, isRead, createdAt])
+  @@index([itemId])
+}
+
+model Favorite {
+  id        String   @id @default(cuid())
+  userId    String
+  itemId    String
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  item Item @relation(fields: [itemId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+
+  @@unique([userId, itemId])
+  @@index([userId, createdAt])
+  @@index([itemId])
+}
+model Review {
+  id          String   @id @default(cuid())
+  rating      Int
+  comment     String?  @db.VarChar(500)
+
+  reviewerId  String
+  sellerId    String
+  requestId   String
+
+  reviewer User    @relation("ReviewerReviews", fields: [reviewerId], references: [id], onDelete: Cascade)
+  seller   User    @relation("SellerReviews", fields: [sellerId], references: [id], onDelete: Cascade)
+  request  Request @relation(fields: [requestId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([requestId])
+  @@index([sellerId, createdAt])
+}
+
+
+model Report {
+  id             String       @id @default(cuid())
+  target         ReportTarget
+  reason         ReportReason
+  description    String?      @db.VarChar(500)
+  status         ReportStatus @default(PENDING)
+  adminNote      String?      @db.VarChar(500)
+
+  reporterId     String
+  reportedUserId String?
+  itemId         String?
+
+  reporter       User         @relation("ReportReporter", fields: [reporterId], references: [id], onDelete: Cascade)
+  reportedUser   User?        @relation("ReportedUser", fields: [reportedUserId], references: [id], onDelete: SetNull)
+  item           Item?        @relation(fields: [itemId], references: [id], onDelete: SetNull)
+
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  reviewedAt     DateTime?
+
+  @@unique([reporterId, itemId])
+  @@unique([reporterId, reportedUserId])
+  @@index([status, createdAt])
+  @@index([reportedUserId])
+  @@index([itemId])
+}
+model SavedSearch {
+  id        String   @id @default(cuid())
+  userId    String
+
+  name      String
+  query     String   @default("")
+  category  String   @default("All items")
+  mode      String   @default("All ways to reuse")
+  sort      String   @default("recent")
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+}
+
+
+model PickupProposal {
+  id           String               @id @default(cuid())
+  requestId    String
+  proposedById String
+
+  location     String
+  dateTime     DateTime
+  message      String               @db.VarChar(300)
+  status       PickupProposalStatus @default(PENDING)
+
+  createdAt    DateTime             @default(now())
+  acceptedAt   DateTime?
+
+  request      Request              @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  proposedBy   User                 @relation("PickupProposalSender", fields: [proposedById], references: [id], onDelete: Cascade)
+
+  @@index([requestId, createdAt])
+  @@index([proposedById])
 }
 

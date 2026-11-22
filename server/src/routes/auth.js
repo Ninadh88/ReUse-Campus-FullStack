@@ -1,71 +1,214 @@
+
 import { Router } from 'express';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { z } from 'zod';
 import { prisma } from '../db.js';
 import { requireAuth } from '../middleware/auth.js';
+import multer from 'multer';
+import path from 'path';
+import { fileURLToPath } from 'url';
 
 const router = Router();
+const here = path.dirname(fileURLToPath(import.meta.url));
+const uploadDir = path.resolve(here, '../../uploads');
+
+const avatarStorage = multer.diskStorage({
+  destination: uploadDir,
+  filename: (req, file, cb) => {
+    const extension = path.extname(file.originalname).toLowerCase();
+    cb(null, `avatar-${Date.now()}-${Math.round(Math.random() * 1e9)}${extension}`);
+  }
+});
+
+const avatarUpload = multer({
+  storage: avatarStorage,
+  limits: { fileSize: 4 * 1024 * 1024 },
+  fileFilter: (req, file, cb) => {
+    if (/^image\/(jpeg|png|webp|gif)$/.test(file.mimetype)) {
+      cb(null, true);
+    } else {
+      cb(new Error('Only JPG, PNG, WEBP or GIF images are allowed.'));
+    }
+  }
+});
+
 const registerSchema = z.object({
   name: z.string().trim().min(2).max(60),
   email: z.string().trim().email().max(120),
   password: z.string().min(8).max(72)
 });
-const loginSchema = z.object({ email: z.string().trim().email(), password: z.string().min(1).max(72) });
-const safeUser = ({ id, name, email, createdAt }) => ({ id, name, email, createdAt });
-const issueToken = user => jwt.sign({ sub: user.id, email: user.email }, process.env.JWT_SECRET, { expiresIn: '7d' });
+
+const loginSchema = z.object({
+  email: z.string().trim().email(),
+  password: z.string().min(1).max(72)
+});
+
+// Convert empty optional fields into null.
+const emptyToNull = (schema) =>
+  z.preprocess(
+    (value) => value === '' ? null : value,
+    schema.nullable().optional()
+  );
+
+const profileSchema = z.object({
+  name: z.string().trim().min(2).max(60),
+
+  phone: emptyToNull(
+    z.string().trim().max(20, 'Phone number is too long.')
+  ),
+
+  department: emptyToNull(
+    z.string().trim().max(80, 'Department is too long.')
+  ),
+
+  studyYear: z.preprocess(
+    (value) => value === '' || value === null ? null : value,
+    z.coerce.number().int().min(1).max(4).nullable().optional()
+  ),
+
+  bio: emptyToNull(
+    z.string().trim().max(300, 'Bio cannot exceed 300 characters.')
+  ),
+
+  avatarUrl: emptyToNull(
+    z.string().trim().url('Enter a valid avatar URL.').max(500)
+  )
+});
+
+const safeUser = ({
+  id,
+  name,
+  email,
+  phone,
+  department,
+  studyYear,
+  bio,
+  avatarUrl,
+  createdAt
+}) => ({
+  id,
+  name,
+  email,
+  phone,
+  department,
+  studyYear,
+  bio,
+  avatarUrl,
+  createdAt
+});
+
+const issueToken = (user) =>
+  jwt.sign(
+    { sub: user.id, email: user.email },
+    process.env.JWT_SECRET,
+    { expiresIn: '7d' }
+  );
 
 router.post('/register', async (req, res, next) => {
   try {
     const parsed = registerSchema.safeParse(req.body);
-    if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0].message });
+
+    if (!parsed.success) {
+      return res.status(400).json({
+        error: parsed.error.issues[0].message
+      });
+    }
+
     const { name, password } = parsed.data;
     const email = parsed.data.email.toLowerCase();
     const passwordHash = await bcrypt.hash(password, 12);
-    const user = await prisma.user.create({ data: { name, email, passwordHash } });
-    res.status(201).json({ user: safeUser(user), token: issueToken(user) });
-  } catch (error) { next(error); }
+
+    const user = await prisma.user.create({
+      data: { name, email, passwordHash }
+    });
+
+    res.status(201).json({
+      user: safeUser(user),
+      token: issueToken(user)
+    });
+  } catch (error) {
+    next(error);
+  }
 });
 
 router.post('/login', async (req, res, next) => {
   try {
     const parsed = loginSchema.safeParse(req.body);
-    if (!parsed.success) return res.status(400).json({ error: 'Enter a valid email and password.' });
-    const user = await prisma.user.findUnique({ where: { email: parsed.data.email.toLowerCase() } });
-    if (!user || !(await bcrypt.compare(parsed.data.password, user.passwordHash))) {
-      return res.status(401).json({ error: 'Incorrect email or password.' });
+
+    if (!parsed.success) {
+      return res.status(400).json({
+        error: 'Enter a valid email and password.'
+      });
     }
-    res.json({ user: safeUser(user), token: issueToken(user) });
-  } catch (error) { next(error); }
+
+    const user = await prisma.user.findUnique({
+      where: { email: parsed.data.email.toLowerCase() }
+    });
+
+    if (
+      !user ||
+      !(await bcrypt.compare(parsed.data.password, user.passwordHash))
+    ) {
+      return res.status(401).json({
+        error: 'Incorrect email or password.'
+      });
+    }
+
+    res.json({
+      user: safeUser(user),
+      token: issueToken(user)
+    });
+  } catch (error) {
+    next(error);
+  }
 });
 
 router.get('/me', requireAuth, async (req, res, next) => {
   try {
-    const user = await prisma.user.findUnique({ where: { id: req.user.sub } });
-    if (!user) return res.status(401).json({ error: 'Account not found.' });
-    res.json({ user: safeUser(user) });
-  } catch (error) { next(error); }
-});
-
-router.patch('/profile', requireAuth, async (req, res, next) => {
-  try {
-    const parsed = z.object({
-      name: z.string().trim().min(2).max(60)
-    }).safeParse(req.body);
-
-    if (!parsed.success) {
-      return res.status(400).json({ error: 'Name must be between 2 and 60 characters.' });
-    }
-
-    const user = await prisma.user.update({
-      where: { id: req.user.sub },
-      data: { name: parsed.data.name }
+    const user = await prisma.user.findUnique({
+      where: { id: req.user.sub }
     });
+
+    if (!user) {
+      return res.status(401).json({
+        error: 'Account not found.'
+      });
+    }
 
     res.json({ user: safeUser(user) });
   } catch (error) {
     next(error);
   }
+});
+
+router.patch('/profile', requireAuth, avatarUpload.single('avatar'), async (req, res, next) => {
+  try {
+      const parsed = profileSchema.safeParse(req.body);
+
+      if (!parsed.success) {
+        return res.status(400).json({
+          error: parsed.error.issues[0].message
+        });
+      }
+
+      const data = {
+        ...parsed.data
+      };
+
+      if (req.file) {
+        data.avatarUrl = `/uploads/${req.file.filename}`;
+      }
+
+      const user = await prisma.user.update({
+        where: { id: req.user.sub },
+        data
+      });
+
+      res.json({ user: safeUser(user) });
+    } catch (error) {
+      next(error);
+    }
 });
 
 router.patch('/password', requireAuth, async (req, res, next) => {
@@ -85,23 +228,31 @@ router.patch('/password', requireAuth, async (req, res, next) => {
       where: { id: req.user.sub }
     });
 
-    if (!user || !(await bcrypt.compare(
-      parsed.data.currentPassword,
-      user.passwordHash
-    ))) {
+    if (
+      !user ||
+      !(await bcrypt.compare(
+        parsed.data.currentPassword,
+        user.passwordHash
+      ))
+    ) {
       return res.status(400).json({
         error: 'Current password is incorrect.'
       });
     }
 
-    const passwordHash = await bcrypt.hash(parsed.data.newPassword, 12);
+    const passwordHash = await bcrypt.hash(
+      parsed.data.newPassword,
+      12
+    );
 
     await prisma.user.update({
       where: { id: req.user.sub },
       data: { passwordHash }
     });
 
-    res.json({ message: 'Password changed successfully.' });
+    res.json({
+      message: 'Password changed successfully.'
+    });
   } catch (error) {
     next(error);
   }

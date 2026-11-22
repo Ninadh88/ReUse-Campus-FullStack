@@ -5,3 +5,19 @@ server/node_modules/
 server/.env
 server/uploads/*
 !server/uploads/.gitkeep
+# Environment files
+.env.*
+!.env.example
+server/.env.*
+!server/.env.example
+
+# Logs
+*.log
+npm-debug.log*
+
+# Operating system
+.DS_Store
+Thumbs.db
+
+# Editor
+.vscode/
