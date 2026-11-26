@@ -85,6 +85,10 @@ model User {
   bio          String?
   avatarUrl    String?
 
+  receiveRequestNotifications    Boolean @default(true)
+  receivePickupNotifications     Boolean @default(true)
+  receiveSavedSearchNotifications Boolean @default(true)
+
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 

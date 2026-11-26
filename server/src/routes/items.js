@@ -153,17 +153,33 @@ router.post('/', requireAuth, upload.array('images', 5), async (req, res, next) 
       }
 
       // Send only one notification per user for this listing
-      if (matchingUserIds.size > 0) {
+
+// Send only one notification per user for this listing,
+// but only if they have saved-search notifications enabled.
+    if (matchingUserIds.size > 0) {
+      const eligibleUsers = await prisma.user.findMany({
+        where: {
+          id: { in: [...matchingUserIds] },
+          receiveSavedSearchNotifications: true,
+        },
+        select: {
+          id: true,
+        },
+      });
+
+      if (eligibleUsers.length > 0) {
         await prisma.notification.createMany({
-          data: [...matchingUserIds].map(userId => ({
-            userId,
+          data: eligibleUsers.map(user => ({
+            userId: user.id,
             itemId: item.id,
             title: "New matching listing!",
             message: `"${item.title}" matches one of your saved searches.`,
-            type: "SAVED_SEARCH_MATCH"
-          }))
+            type: "SAVED_SEARCH_MATCH",
+          })),
         });
       }
+    }
+
     } catch (notificationError) {
       // A notification failure should not undo a successful listing.
       console.error("Saved search notification error:", notificationError);

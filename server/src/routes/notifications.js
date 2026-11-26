@@ -7,6 +7,77 @@ const router = Router();
 
 router.use(requireAuth);
 
+// Get the signed-in user's notification preferences
+router.get('/preferences', async (req, res, next) => {
+  try {
+    const preferences = await prisma.user.findUnique({
+      where: { id: req.user.sub },
+      select: {
+        receiveRequestNotifications: true,
+        receivePickupNotifications: true,
+        receiveSavedSearchNotifications: true,
+      },
+    });
+
+    if (!preferences) {
+      return res.status(404).json({ error: 'User not found.' });
+    }
+
+    res.json(preferences);
+  } catch (error) {
+    next(error);
+  }
+});
+
+// Update the signed-in user's notification preferences
+router.patch('/preferences', async (req, res, next) => {
+  try {
+    const allowedFields = [
+      'receiveRequestNotifications',
+      'receivePickupNotifications',
+      'receiveSavedSearchNotifications',
+    ];
+
+    const updates = {};
+
+    for (const field of allowedFields) {
+      if (Object.prototype.hasOwnProperty.call(req.body, field)) {
+        if (typeof req.body[field] !== 'boolean') {
+          return res.status(400).json({
+            error: `${field} must be a boolean.`,
+          });
+        }
+
+        updates[field] = req.body[field];
+      }
+    }
+
+    if (Object.keys(updates).length === 0) {
+      return res.status(400).json({
+        error: 'At least one valid preference is required.',
+      });
+    }
+
+    const preferences = await prisma.user.update({
+      where: { id: req.user.sub },
+      data: updates,
+      select: {
+        receiveRequestNotifications: true,
+        receivePickupNotifications: true,
+        receiveSavedSearchNotifications: true,
+      },
+    });
+
+    res.json({
+      message: 'Notification preferences updated.',
+      preferences,
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+
 // Get the signed-in user's notifications
 router.get('/', async (req, res, next) => {
   try {

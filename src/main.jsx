@@ -6,8 +6,11 @@ import {
   Heart, ArrowLeftRight, HandHeart, Clock3, LayoutDashboard, ShoppingBag,
   UserRound, SlidersHorizontal, X, MapPin, Check, ChevronDown, Sparkles,
   Bell, Menu, Leaf, ArrowUpRight, CalendarDays, CircleCheck, MessageCircle, LogOut,
-  LockKeyhole, Mail, User, RefreshCw, Phone, Handshake, Flag, Bookmark, Trash2, Pencil, Settings
+  LockKeyhole, Mail, User, RefreshCw, Phone, Handshake, Flag, Bookmark, Trash2,
+  Pencil, Settings,
+  FileText, Users, CircleHelp, Info, ChevronRight
 } from "lucide-react";
+
 import "./styles.css";
 
 const API = import.meta.env.VITE_API_URL || "http://localhost:4000";
@@ -79,6 +82,17 @@ function App() {
   const [requests,setRequests] = useState({sent:[],received:[]});
   const [dashboard,setDashboard] = useState(null);
   const [active,setActive] = useState("Explore");
+  const [theme, setTheme] = useState(
+    () => localStorage.getItem("reuse-theme") || "system"
+  );
+  const [displayPreferences, setDisplayPreferences] = useState(() => ({
+    density: localStorage.getItem("reuse-card-density") || "comfortable",
+    layout: localStorage.getItem("reuse-listing-layout") || "grid",
+  }));
+
+  const [preferredPickup, setPreferredPickup] = useState(
+    () => localStorage.getItem("reuse-preferred-pickup") || ""
+  );
   const [query,setQuery] = useState("");
   const [category,setCategory] = useState("All items");
   const [mode,setMode] = useState("All ways to reuse");
@@ -89,6 +103,14 @@ function App() {
   const [sellerProfileId, setSellerProfileId] = useState(null);
   const [sellerProfile, setSellerProfile] = useState(null);
   const [sellerProfileLoading, setSellerProfileLoading] = useState(false);
+  const [notificationPreferences, setNotificationPreferences] = useState({
+  receiveRequestNotifications: true,
+  receivePickupNotifications: true,
+  receiveSavedSearchNotifications: true,
+});
+
+  const [preferencesLoading, setPreferencesLoading] = useState(false);
+  const [preferencesSaving, setPreferencesSaving] = useState(false);
   useEffect(() => {
   const match = location.pathname.match(/^\/seller\/([^/]+)\/?$/);
 
@@ -104,6 +126,49 @@ function App() {
   const [busy,setBusy] = useState(false);
   const [mobileMenu,setMobileMenu] = useState(false);
   const notify = (message) => {setToast(message); window.setTimeout(()=>setToast(""),2600);};
+
+const loadNotificationPreferences = async () => {
+  try {
+    setPreferencesLoading(true);
+
+    const data = await api("/api/notifications/preferences", {
+      token,
+    });
+
+    setNotificationPreferences(data);
+  } catch (error) {
+    notify(error.message);
+  } finally {
+    setPreferencesLoading(false);
+  }
+};
+
+const updateNotificationPreference = async (field, value) => {
+  const previousPreferences = notificationPreferences;
+
+  setNotificationPreferences((prev) => ({
+    ...prev,
+    [field]: value,
+  }));
+
+  try {
+    setPreferencesSaving(true);
+
+    const data = await api("/api/notifications/preferences", {
+      method: "PATCH",
+      token,
+      body: JSON.stringify({ [field]: value }),
+    });
+
+    setNotificationPreferences(data.preferences);
+  } catch (error) {
+    setNotificationPreferences(previousPreferences);
+    notify(error.message);
+  } finally {
+    setPreferencesSaving(false);
+  }
+};
+
 
 const load = async (authToken = token) => {
   const [
@@ -188,6 +253,8 @@ const load = async (authToken = token) => {
   useEffect(() => {
   if (!notificationOpen && !profileOpen) return;
 
+
+
   const handleOutsideClick = (event) => {
     if (
       notificationWrapRef.current &&
@@ -210,6 +277,44 @@ const load = async (authToken = token) => {
     document.removeEventListener("mousedown", handleOutsideClick);
   };
 }, [notificationOpen, profileOpen]);
+  useEffect(() => {
+    const applyTheme = () => {
+      const systemDark = window.matchMedia(
+        "(prefers-color-scheme: dark)"
+      ).matches;
+
+      const resolvedTheme =
+        theme === "system"
+          ? (systemDark ? "dark" : "light")
+          : theme;
+
+      document.documentElement.setAttribute(
+        "data-theme",
+        resolvedTheme
+      );
+
+      localStorage.setItem("reuse-theme", theme);
+    };
+
+    applyTheme();
+
+    const mediaQuery = window.matchMedia(
+      "(prefers-color-scheme: dark)"
+    );
+
+    if (theme === "system") {
+      mediaQuery.addEventListener("change", applyTheme);
+    }
+
+    return () => {
+      mediaQuery.removeEventListener("change", applyTheme);
+    };
+  }, [theme]);
+  useEffect(() => {
+  localStorage.setItem("reuse-card-density", displayPreferences.density);
+  localStorage.setItem("reuse-listing-layout", displayPreferences.layout);
+  localStorage.setItem("reuse-preferred-pickup", preferredPickup);
+}, [displayPreferences, preferredPickup]);
   const logout = () => {localStorage.removeItem("reuse-token");localStorage.removeItem("reuse-user");setToken("");setUser(null);setItems([]);setFavorites([]);setRequests({sent:[],received:[]});setDashboard(null);setActive("Explore");notify("You have been logged out.");};
   const authenticate = async (payload) => {
     setBusy(true);setError("");
@@ -929,9 +1034,13 @@ const submitReport = async (data) => {
               setModal("detail");
             }}
             onCreate={() => setModal("create")}
-            isFavorite={item => favorites.some(favorite => favorite.id === item.id)}
+            isFavorite={item =>
+              favorites.some(favorite => favorite.id === item.id)
+            }
             onToggleFavorite={toggleFavorite}
             onSaveSearch={saveSearch}
+            listingDensity={displayPreferences.density}
+            listingLayout={displayPreferences.layout}
           />
 
         )}
@@ -944,10 +1053,23 @@ const submitReport = async (data) => {
             token={token}
             notify={notify}
             onRequestsRefresh={setRequests}
+            preferredPickup={preferredPickup}
           />
         )}
         {active === "Settings" && (
-          <Settings />
+          <SettingsPage
+            preferences={notificationPreferences}
+            preferencesLoading={preferencesLoading}
+            preferencesSaving={preferencesSaving}
+            onLoadPreferences={loadNotificationPreferences}
+            onUpdatePreference={updateNotificationPreference}
+            theme={theme}
+            onThemeChange={setTheme}
+            displayPreferences={displayPreferences}
+            setDisplayPreferences={setDisplayPreferences}
+            preferredPickup={preferredPickup}
+            setPreferredPickup={setPreferredPickup}
+          />
         )}
         {active==="My wishlist"&&<Wishlist items={favorites} onSelect={item=>{setSelected(item);setModal("detail");}} onToggleFavorite={toggleFavorite}/>}
 
@@ -1037,38 +1159,747 @@ const submitReport = async (data) => {
   </div>;
 }
 
-function Settings() {
+const loadNotificationPreferences = async () => {
+  try {
+    setPreferencesLoading(true);
+
+    const data = await api("/api/notifications/preferences", {
+      token: authToken,
+    });
+
+    setNotificationPreferences(data);
+  } catch (error) {
+    notify(error.message);
+  } finally {
+    setPreferencesLoading(false);
+  }
+};
+
+const updateNotificationPreference = async (field, value) => {
+  const previousPreferences = notificationPreferences;
+
+  const updatedPreferences = {
+    ...previousPreferences,
+    [field]: value,
+  };
+
+  setNotificationPreferences(updatedPreferences);
+
+  try {
+    setPreferencesSaving(true);
+
+    const data = await api("/api/notifications/preferences", {
+      method: "PATCH",
+      token: authToken,
+      body: JSON.stringify({ [field]: value }),
+    });
+
+    setNotificationPreferences(data.preferences);
+  } catch (error) {
+    setNotificationPreferences(previousPreferences);
+    notify(error.message);
+  } finally {
+    setPreferencesSaving(false);
+  }
+};
+
+
+
+function SettingsPage({preferences,
+  preferencesLoading,
+  preferencesSaving,
+  onLoadPreferences,
+  onUpdatePreference,
+  theme,
+  onThemeChange,
+  displayPreferences,
+  setDisplayPreferences,
+  preferredPickup,
+  setPreferredPickup,}) {
+  const [selectedSetting, setSelectedSetting] = useState(null);
+  const [accessibility, setAccessibility] = useState(() => ({
+  fontSize: localStorage.getItem("reuse-font-size") || "normal",
+  highContrast: localStorage.getItem("reuse-high-contrast") === "true",
+  reducedMotion: localStorage.getItem("reuse-reduced-motion") === "true",
+  }));
+
+
+  useEffect(() => {
+  localStorage.setItem("reuse-font-size", accessibility.fontSize);
+  localStorage.setItem("reuse-high-contrast", accessibility.highContrast);
+  localStorage.setItem("reuse-reduced-motion", accessibility.reducedMotion);
+
+  document.documentElement.dataset.fontSize = accessibility.fontSize;
+  document.documentElement.dataset.highContrast = accessibility.highContrast;
+  document.documentElement.dataset.reducedMotion = accessibility.reducedMotion;
+}, [accessibility]);
+  const settingsGroups = [
+    {
+      title: "Preferences",
+      subtitle: "Control how the platform works for you.",
+      icon: "sliders",
+      items: [
+        {
+          title: "Notification Preferences",
+          description: "Manage the alerts and updates you receive.",
+          icon: "bell",
+          action: "notifications",
+        },
+        {
+          title: "App Preferences",
+          description: "Customize your ReUse Campus experience.",
+          icon: "settings",
+          action: "preferences",
+        },
+        {
+          title: "Replay Onboarding Guide",
+          description: "Take the product tour again.",
+          icon: "book",
+          action: "onboarding",
+        },
+      ],
+    },
+    {
+      title: "Legal & Community",
+      subtitle: "Policies, guidelines and platform rules.",
+      icon: "shield",
+      items: [
+        {
+          title: "Terms and Conditions",
+          description: "Read the terms for using our platform.",
+          icon: "file",
+          action: "terms",
+        },
+        {
+          title: "Privacy Policy",
+          description: "Understand how your information is handled.",
+          icon: "lock",
+          action: "privacy",
+        },
+        {
+          title: "Community Guidelines",
+          description: "Learn about acceptable community behaviour.",
+          icon: "users",
+          action: "guidelines",
+        },
+        {
+          title: "Transaction & Borrowing Policy",
+          description: "Understand buying, selling and borrowing rules.",
+          icon: "package",
+          action: "transactions",
+        },
+      ],
+    },
+    {
+      title: "Help & Information",
+      subtitle: "Get assistance and learn more about us.",
+      icon: "help",
+      items: [
+        {
+          title: "Help Centre",
+          description: "Find answers to common questions.",
+          icon: "circle-help",
+          action: "help",
+        },
+        {
+          title: "Contact Support",
+          description: "Get help with a problem or concern.",
+          icon: "mail",
+          action: "support",
+        },
+        {
+          title: "About ReUse Campus",
+          description: "Learn more about our platform.",
+          icon: "info",
+          action: "about",
+        },
+      ],
+    },
+  ];
+
+  const handleSettingsClick = (action) => {
+    if (action === "notifications") {
+      setSelectedSetting("notifications");
+      onLoadPreferences();
+      return;
+    }
+
+    setSelectedSetting(action);
+  };
+
+  const settingsContent = {
+    terms: {
+      title: "Terms and Conditions",
+      description: "The rules for using ReUse Campus.",
+      sections: [
+        {
+          title: "1. Purpose of the platform",
+          body: "ReUse Campus is a campus marketplace designed to help students buy, sell, lend and borrow items within their campus community."
+        },
+        {
+          title: "2. User responsibilities",
+          body: "Users must provide accurate information, use respectful communication and ensure that listings accurately describe the items being offered."
+        },
+        {
+          title: "3. Transactions",
+          body: "Users are responsible for agreeing on prices, borrowing periods, pickup arrangements and other transaction details before proceeding."
+        },
+        {
+          title: "4. Prohibited activity",
+          body: "Users must not post misleading listings, engage in fraudulent activity, harass other users or list prohibited items."
+        },
+        {
+          title: "5. Platform limitations",
+          body: "ReUse Campus facilitates connections between users. Users should inspect items and exercise care when arranging transactions."
+        }
+      ]
+    },
+
+    privacy: {
+      title: "Privacy Policy",
+      description: "Understand how ReUse Campus handles your information.",
+      sections: [
+        {
+          title: "Information we collect",
+          body: "The platform may store information such as your name, email address, phone number, profile details, listings, transaction activity and preferences."
+        },
+        {
+          title: "How information is used",
+          body: "Information is used to operate the marketplace, manage accounts, facilitate transactions, coordinate pickups and provide notifications."
+        },
+        {
+          title: "Information visibility",
+          body: "Certain profile and contact information may be visible to other users when needed for marketplace interactions."
+        },
+        {
+          title: "Data security",
+          body: "We aim to protect stored information through appropriate technical safeguards. Users should keep their login credentials private."
+        },
+        {
+          title: "Your choices",
+          body: "You can update available profile information and notification preferences through the Settings section."
+        }
+      ]
+    },
+
+    guidelines: {
+      title: "Community Guidelines",
+      description: "Help us maintain a safe and respectful campus community.",
+      sections: [
+        {
+          title: "Be respectful",
+          body: "Treat buyers, sellers, lenders and borrowers with courtesy. Harassment, abusive language and discrimination are not acceptable."
+        },
+        {
+          title: "Be honest",
+          body: "Use accurate descriptions, genuine photographs and fair information when creating listings."
+        },
+        {
+          title: "Communicate responsibly",
+          body: "Respond to requests in a timely manner and communicate clearly about pickup times, locations and transaction changes."
+        },
+        {
+          title: "Keep transactions safe",
+          body: "Inspect items before completing a transaction and arrange handovers in suitable campus locations."
+        },
+        {
+          title: "Report misuse",
+          body: "Report suspicious listings, inappropriate behaviour or users who violate community expectations."
+        }
+      ]
+    },
+
+    transactions: {
+      title: "Transaction & Borrowing Policy",
+      description: "Understand the expectations for buying, selling, lending and borrowing.",
+      sections: [
+        {
+          title: "Buying and selling",
+          body: "Buyers and sellers should agree on the item condition, price and pickup arrangements before completing a transaction."
+        },
+        {
+          title: "Borrowing items",
+          body: "Borrowers should agree on a return date with the lender and take reasonable care of borrowed items."
+        },
+        {
+          title: "Pickup coordination",
+          body: "Both parties should agree on a pickup location and time. Use the pickup coordination feature to propose and confirm arrangements."
+        },
+        {
+          title: "Handover confirmation",
+          body: "Both parties should confirm the physical handover through the platform. Transaction completion should reflect the actual exchange."
+        },
+        {
+          title: "Returns and cancellations",
+          body: "Communicate promptly if a transaction needs to be cancelled or a borrowed item needs to be returned. Follow the available request workflow."
+        }
+      ]
+    },
+
+    help: {
+      title: "Help Centre",
+      description: "Quick answers to common questions about ReUse Campus.",
+      sections: [
+        {
+          title: "How do I create a listing?",
+          body: "Open My Listings and use the option to create a listing. Add the item details, price or borrowing information, and photographs."
+        },
+        {
+          title: "How do I request an item?",
+          body: "Explore the marketplace, open a listing and submit a request. You can track its progress under My Requests."
+        },
+        {
+          title: "How does pickup coordination work?",
+          body: "The buyer and seller can propose pickup details, respond to proposals and confirm the arrangement through My Requests."
+        },
+        {
+          title: "How do I save an item?",
+          body: "Use the heart icon on a listing to add it to your Wishlist."
+        },
+        {
+          title: "How do saved search alerts work?",
+          body: "Save a search with your preferred filters. You can receive a notification when a new listing matches it, if the alert preference is enabled."
+        },
+        {
+          title: "How do I change my profile or preferences?",
+          body: "Open your profile menu to access profile settings and the Settings section."
+        }
+      ]
+    },
+
+    support: {
+      title: "Contact Support",
+      description: "Need help with something? Here's how to reach the ReUse Campus team.",
+      sections: [
+        {
+          title: "Account and profile issues",
+          body: "For login, profile or account-related problems, contact the ReUse Campus project team with a description of the issue."
+        },
+        {
+          title: "Listing and transaction issues",
+          body: "Include the listing or transaction details when reporting a problem so the team can understand what happened."
+        },
+        {
+          title: "Report a user or listing",
+          body: "Use the reporting feature where available and provide a clear explanation of the concern."
+        },
+        {
+          title: "What to include in a support request",
+          body: "Describe the issue, explain the steps that led to it and include relevant screenshots if available. Never share your password."
+        }
+      ]
+    },
+
+    about: {
+      title: "About ReUse Campus",
+      description: "A marketplace built around reuse and student communities.",
+      sections: [
+        {
+          title: "Our purpose",
+          body: "ReUse Campus aims to make it easier for students to find, buy, sell, lend and borrow useful items within their campus community."
+        },
+        {
+          title: "Why reuse?",
+          body: "Giving items another life can reduce unnecessary purchases, encourage resource sharing and help build a more sustainable campus."
+        },
+        {
+          title: "Built for campus life",
+          body: "The platform brings together listings, requests, wishlists, saved searches, reviews, notifications and pickup coordination."
+        },
+        {
+          title: "Our community",
+          body: "ReUse Campus works best when students participate honestly, communicate respectfully and take responsibility for their transactions."
+        }
+      ]
+    }
+  };
+
+
+
+
   return (
     <div className="settings-page">
-      <div className="settings-heading">
-        <h2>Settings</h2>
-        <p>Manage your account and application preferences.</p>
-      </div>
+      {selectedSetting === "notifications" ? (
+        <div className="notification-preferences-page">
+          <button
+            type="button"
+            className="settings-back-button"
+            onClick={() => setSelectedSetting(null)}
+          >
+            <ChevronRight
+              size={18}
+              style={{ transform: "rotate(180deg)" }}
+            />
+            Back to Settings
+          </button>
 
-      <div className="settings-section">
-        <h3>Preferences</h3>
-        <p>Notification preferences</p>
-        <p>App preferences</p>
-        <p>Replay onboarding guide</p>
-      </div>
+          <div className="settings-heading">
+            <h2>Notification Preferences</h2>
+            <p>Choose which updates you'd like to receive.</p>
+          </div>
 
-      <div className="settings-section">
-        <h3>Legal & Community</h3>
-        <p>Terms and Conditions</p>
-        <p>Privacy Policy</p>
-        <p>Community Guidelines</p>
-        <p>Transaction and Borrowing Policy</p>
-      </div>
+          {preferencesLoading ? (
+            <p>Loading your preferences...</p>
+          ) : (
+            <div className="settings-group">
+              {[
+                {
+                  key: "receiveRequestNotifications",
+                  title: "Request & Transaction Updates",
+                  description:
+                    "New requests, approvals, rejections, cancellations and returns.",
+                },
+                {
+                  key: "receivePickupNotifications",
+                  title: "Pickup Coordination",
+                  description:
+                    "Pickup proposals, confirmations and handover updates.",
+                },
+                {
+                  key: "receiveSavedSearchNotifications",
+                  title: "Saved Search Alerts",
+                  description:
+                    "New listings matching your saved searches.",
+                },
+              ].map((item) => (
+                <div
+                  className="notification-preference-row"
+                  key={item.key}
+                >
+                  <div className="notification-preference-content">
+                    <strong>{item.title}</strong>
+                    <small>{item.description}</small>
+                  </div>
 
-      <div className="settings-section">
-        <h3>Help & Information</h3>
-        <p>Help Centre</p>
-        <p>Contact Support</p>
-        <p>About ReUse Campus</p>
-      </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={preferences[item.key]}
+                    aria-label={item.title}
+                    disabled={preferencesSaving}
+                    className={`preference-toggle ${
+                      preferences[item.key] ? "enabled" : ""
+                    }`}
+                    onClick={() =>
+                      onUpdatePreference(
+                        item.key,
+                        !preferences[item.key]
+                      )
+                    }
+                  >
+                    <span />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+      ) : selectedSetting === "preferences" ? (
+        <div className="settings-detail">
+          <button
+            type="button"
+            className="settings-back-button"
+            onClick={() => setSelectedSetting(null)}
+          >
+            <ChevronRight
+              size={18}
+              style={{ transform: "rotate(180deg)" }}
+            />
+            Back to Settings
+          </button>
+
+          <div className="settings-heading">
+            <h2>App Preferences</h2>
+            <p>Customize how ReUse Campus looks and feels.</p>
+          </div>
+
+          <div className="settings-preferences-grid">
+
+            {/* Appearance */}
+            <div className="settings-detail-card">
+              <h3>Appearance</h3>
+              <p>Choose your preferred app theme.</p>
+
+              <div className="theme-options">
+                {[
+                  {
+                    value: "light",
+                    title: "Light",
+                    description: "Always use light mode.",
+                  },
+                  {
+                    value: "dark",
+                    title: "Dark",
+                    description: "Always use dark mode.",
+                  },
+                  {
+                    value: "system",
+                    title: "System",
+                    description: "Follow your device settings.",
+                  },
+                ].map((option) => (
+                  <button
+                    key={option.value}
+                    type="button"
+                    className={`theme-option ${
+                      theme === option.value ? "selected" : ""
+                    }`}
+                    onClick={() => onThemeChange(option.value)}
+                    aria-pressed={theme === option.value}
+                  >
+                    <span className="theme-option-radio">
+                      {theme === option.value && <span />}
+                    </span>
+
+                    <span>
+                      <strong>{option.title}</strong>
+                      <small>{option.description}</small>
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Accessibility */}
+            <div className="settings-detail-card">
+              <h3>Accessibility</h3>
+              <p>Adjust the interface to make it more comfortable to use.</p>
+
+              <div className="settings-control-row">
+                <div>
+                  <strong>Font size</strong>
+                  <small>Choose your preferred text size.</small>
+                </div>
+
+                <select
+                  className="settings-select"
+                  value={accessibility.fontSize}
+                  onChange={(e) =>
+                    setAccessibility((prev) => ({
+                      ...prev,
+                      fontSize: e.target.value,
+                    }))
+                  }
+                >
+                  <option value="normal">Normal</option>
+                  <option value="large">Large</option>
+                  <option value="extra-large">Extra large</option>
+                </select>
+              </div>
+
+              <div className="settings-control-row">
+                <div>
+                  <strong>High contrast</strong>
+                  <small>Increase contrast between text and backgrounds.</small>
+                </div>
+
+                <input
+                  type="checkbox"
+                  checked={accessibility.highContrast}
+                  onChange={(e) =>
+                    setAccessibility((prev) => ({
+                      ...prev,
+                      highContrast: e.target.checked,
+                    }))
+                  }
+                />
+              </div>
+
+              <div className="settings-control-row">
+                <div>
+                  <strong>Reduce motion</strong>
+                  <small>Reduce animations and transitions.</small>
+                </div>
+
+                <input
+                  type="checkbox"
+                  checked={accessibility.reducedMotion}
+                  onChange={(e) =>
+                    setAccessibility((prev) => ({
+                      ...prev,
+                      reducedMotion: e.target.checked,
+                    }))
+                  }
+                />
+              </div>
+            </div>
+
+            {/* Display Preferences */}
+            <div className="settings-detail-card">
+              <h3>Display Preferences</h3>
+              <p>Choose how listings appear when you explore the marketplace.</p>
+
+              <div className="settings-control-row">
+                <div>
+                  <strong>Card spacing</strong>
+                  <small>Choose the density of listing cards.</small>
+                </div>
+
+                <select
+                  className="settings-select"
+                  value={displayPreferences.density}
+                  onChange={(e) =>
+                    setDisplayPreferences((prev) => ({
+                      ...prev,
+                      density: e.target.value,
+                    }))
+                  }
+                >
+                  <option value="comfortable">Comfortable</option>
+                  <option value="compact">Compact</option>
+                </select>
+              </div>
+
+              <div className="settings-control-row">
+                <div>
+                  <strong>Default listing layout</strong>
+                  <small>Choose your preferred marketplace layout.</small>
+                </div>
+
+                <select
+                  className="settings-select"
+                  value={displayPreferences.layout}
+                  onChange={(e) =>
+                    setDisplayPreferences((prev) => ({
+                      ...prev,
+                      layout: e.target.value,
+                    }))
+                  }
+                >
+                  <option value="grid">Grid</option>
+                  <option value="list">List</option>
+                </select>
+              </div>
+            </div>
+
+            {/* Campus Preferences */}
+            <div className="settings-detail-card">
+              <h3>Campus Preferences</h3>
+              <p>Save your usual campus pickup location for convenience.</p>
+
+              <div className="settings-control-row">
+                <div>
+                  <strong>Preferred pickup location</strong>
+                  <small>
+                    You can still choose another location for individual transactions.
+                  </small>
+                </div>
+
+                <select
+                  className="settings-select"
+                  value={preferredPickup}
+                  onChange={(e) => setPreferredPickup(e.target.value)}
+                >
+                  <option value="">No preference</option>
+                  <option value="SR Block">SR Block</option>
+                  <option value="CV Raman Block">CV Raman Block</option>
+                  <option value="Vikram Sarabhai Block">Vikram Sarabhai Block</option>
+                  <option value="JC Bose Block">JC Bose Block</option>
+                  <option value="Food Court">Food Court</option>
+                  <option value="Flag Area">Flag Area</option>
+                  <option value="Library">Library</option>
+                  <option value="Hostels">Hostels</option>
+                  <option value="Other">Other</option>
+                </select>
+              </div>
+            </div>
+
+          </div>
+        </div>
+
+      ) : selectedSetting && settingsContent[selectedSetting] ? (
+        <div className="settings-detail">
+          <button
+            type="button"
+            className="settings-back-button"
+            onClick={() => setSelectedSetting(null)}
+          >
+            <ChevronRight
+              size={18}
+              style={{ transform: "rotate(180deg)" }}
+            />
+            Back to Settings
+          </button>
+
+          <div className="settings-heading">
+            <h2>{settingsContent[selectedSetting].title}</h2>
+            <p>{settingsContent[selectedSetting].description}</p>
+          </div>
+
+          <div className="settings-preferences-grid">
+            {settingsContent[selectedSetting].sections.map((section, index) => (
+              <div className="settings-detail-card" key={index}>
+                <h3>{section.title}</h3>
+                <p>{section.body}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+
+      ) : (
+        <>
+          <div className="settings-heading">
+            <h2>Settings</h2>
+            <p>Personalize your ReUse Campus experience.</p>
+          </div>
+
+          <div className="settings-groups">
+            {settingsGroups.map((group) => (
+              <section
+                className="settings-group"
+                key={group.title}
+              >
+                <div className="settings-group-heading">
+                  <h3>{group.title}</h3>
+                  <p>{group.subtitle}</p>
+                </div>
+
+                <div className="settings-group-items">
+                  {group.items.map((item) => (
+                    <button
+                      type="button"
+                      className="settings-card"
+                      key={item.action}
+                      onClick={() => handleSettingsClick(item.action)}
+                    >
+                      <span className="settings-card-icon">
+                        {item.icon === "bell" && <Bell size={20} />}
+                        {item.icon === "settings" && <Settings size={20} />}
+                        {item.icon === "book" && <BookOpen size={20} />}
+                        {item.icon === "file" && <FileText size={20} />}
+                        {item.icon === "lock" && <LockKeyhole size={20} />}
+                        {item.icon === "users" && <Users size={20} />}
+                        {item.icon === "package" && <Package size={20} />}
+                        {item.icon === "circle-help" && <CircleHelp size={20} />}
+                        {item.icon === "mail" && <Mail size={20} />}
+                        {item.icon === "info" && <Info size={20} />}
+                      </span>
+
+                      <span className="settings-card-content">
+                        <strong>{item.title}</strong>
+                        <small>{item.description}</small>
+                      </span>
+
+                      <ChevronRight
+                        size={19}
+                        className="settings-card-arrow"
+                      />
+                    </button>
+                  ))}
+                </div>
+              </section>
+            ))}
+          </div>
+        </>
+      )}
     </div>
   );
+
+
 }
+
+
 
 function AuthScreen({mode,setMode,onSubmit,busy,error}) {
   const [form,setForm]=useState({name:"",email:"",password:""});
@@ -1086,37 +1917,187 @@ function AuthScreen({mode,setMode,onSubmit,busy,error}) {
     </form></div></div>;
 }
 
-function Explore({query,setQuery,category,setCategory,mode,setMode,sort,setSort,filtered,onSelect,onCreate,isFavorite,onToggleFavorite,onSaveSearch}) {
-  return <><section className="hero"><div className="hero-copy"><div className="eyebrow"><span/> A BETTER WAY TO SHARE ON CAMPUS</div><h1>Good finds.<br/><i>Second lives.</i></h1><p>Find what you need, pass on what you don't.<br/>A little reuse goes a long way.</p><button className="primary-button" onClick={onCreate}><Plus size={17}/> List an item</button></div><div className="hero-art"><div className="hero-orbit orbit-one"/><div className="hero-orbit orbit-two"/><div className="hero-sticker sticker-book">📚</div><div className="hero-sticker sticker-lamp">💡</div><div className="hero-sticker sticker-plant">🌱</div><div className="hero-note"><span>PASS IT ON</span><strong>Reuse is<br/>the new cool.</strong></div><div className="hero-sun">✳</div></div><div className="hero-foot"><span>01 — DISCOVER</span><span>BUY LESS · WASTE LESS · SHARE MORE</span></div></section>
-    <section className="stats-strip"><div><strong>4</strong><span>ways to reuse</span></div><div><strong>1</strong><span>campus community</span></div><div><strong>∞</strong><span>second chances</span></div><div className="stats-note"><Leaf size={16}/> Better for your wallet, kinder to the planet.</div></section>
-    <section className="market-section"><div className="section-heading"><div><div className="eyebrow muted">THE COMMUNITY MARKETPLACE</div><h2>Find your next <i>good thing.</i></h2><p>Useful things, looking for a new home.</p></div><div className="result-count">{filtered.length} items <span>to explore</span></div></div>
-      <div className="search-row"><div className="search-box"><Search size={18}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Search books, calculators, essentials..."/>{query&&<button className="clear-search" onClick={()=>setQuery("")}><X size={15}/></button>}</div><label className="sort-select"><SlidersHorizontal size={16}/><select value={sort} onChange={e=>setSort(e.target.value)}><option value="recent">Most recent</option><option value="price-low">Price: low to high</option><option value="price-high">Price: high to low</option></select></label></div>
-      <div className="filter-row"><div className="category-pills">{categories.map(c=><button key={c} className={category===c?"selected":""} onClick={()=>setCategory(c)}>{c}</button>)}</div><div className="mode-pills">{modes.map(m=><button key={m} className={mode===m?"selected":""} onClick={()=>setMode(m)}>{m==="All ways to reuse"?"All":m}</button>)}</div></div>
 
-      {(query.trim() ||
-        category !== "All items" ||
-        mode !== "All ways to reuse") && (
-        <div className="save-search-row">
-          <button
-            type="button"
-            className="secondary-button"
-            onClick={onSaveSearch}
-          >
-            <Bookmark size={16} />
-            Save this search
+function Explore({
+  query, setQuery,
+  category, setCategory,
+  mode, setMode,
+  sort, setSort,
+  filtered,
+  onSelect,
+  onCreate,
+  isFavorite,
+  onToggleFavorite,
+  onSaveSearch,
+  listingDensity = "comfortable",
+  listingLayout = "grid",
+}) {
+  return (
+    <>
+      <section className="hero">
+        <div className="hero-copy">
+          <div className="eyebrow">
+            <span /> A BETTER WAY TO SHARE ON CAMPUS
+          </div>
+          <h1>Good finds.<br /><i>Second lives.</i></h1>
+          <p>
+            Find what you need, pass on what you don't.<br />
+            A little reuse goes a long way.
+          </p>
+          <button className="primary-button" onClick={onCreate}>
+            <Plus size={17} /> List an item
           </button>
         </div>
-      )}
 
-      {filtered.length?<div className="item-grid">{filtered.map(item=><ItemCard
-  key={item.id}
-  item={item}
-  onClick={() => onSelect(item)}
-  isFavorite={isFavorite(item)}
-  onToggleFavorite={onToggleFavorite}
-/>)}</div>:<div className="empty-state"><div>🔎</div><h3>No items found</h3><p>Try another search or clear some filters.</p><button className="secondary-button" onClick={()=>{setQuery("");setCategory("All items");setMode("All ways to reuse");}}>Clear filters</button></div>}
-    </section></>;
+        <div className="hero-art">
+          <div className="hero-orbit orbit-one" />
+          <div className="hero-orbit orbit-two" />
+          <div className="hero-sticker sticker-book">📚</div>
+          <div className="hero-sticker sticker-lamp">💡</div>
+          <div className="hero-sticker sticker-plant">🌱</div>
+          <div className="hero-note">
+            <span>PASS IT ON</span>
+            <strong>Reuse is<br />the new cool.</strong>
+          </div>
+          <div className="hero-sun">✳</div>
+        </div>
+
+        <div className="hero-foot">
+          <span>01 — DISCOVER</span>
+          <span>BUY LESS · WASTE LESS · SHARE MORE</span>
+        </div>
+      </section>
+
+      <section className="stats-strip">
+        <div><strong>4</strong><span>ways to reuse</span></div>
+        <div><strong>1</strong><span>campus community</span></div>
+        <div><strong>∞</strong><span>second chances</span></div>
+        <div className="stats-note">
+          <Leaf size={16} /> Better for your wallet, kinder to the planet.
+        </div>
+      </section>
+
+      <section className="market-section">
+        <div className="section-heading">
+          <div>
+            <div className="eyebrow muted">THE COMMUNITY MARKETPLACE</div>
+            <h2>Find your next <i>good thing.</i></h2>
+            <p>Useful things, looking for a new home.</p>
+          </div>
+          <div className="result-count">
+            {filtered.length} items <span>to explore</span>
+          </div>
+        </div>
+
+        <div className="search-row">
+          <div className="search-box">
+            <Search size={18} />
+            <input
+              value={query}
+              onChange={e => setQuery(e.target.value)}
+              placeholder="Search books, calculators, essentials..."
+            />
+            {query && (
+              <button
+                className="clear-search"
+                onClick={() => setQuery("")}
+              >
+                <X size={15} />
+              </button>
+            )}
+          </div>
+
+          <label className="sort-select">
+            <SlidersHorizontal size={16} />
+            <select value={sort} onChange={e => setSort(e.target.value)}>
+              <option value="recent">Most recent</option>
+              <option value="price-low">Price: low to high</option>
+              <option value="price-high">Price: high to low</option>
+            </select>
+          </label>
+        </div>
+
+        <div className="filter-row">
+          <div className="category-pills">
+            {categories.map(c => (
+              <button
+                key={c}
+                className={category === c ? "selected" : ""}
+                onClick={() => setCategory(c)}
+              >
+                {c}
+              </button>
+            ))}
+          </div>
+
+          <div className="mode-pills">
+            {modes.map(m => (
+              <button
+                key={m}
+                className={mode === m ? "selected" : ""}
+                onClick={() => setMode(m)}
+              >
+                {m === "All ways to reuse" ? "All" : m}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {(query.trim() ||
+          category !== "All items" ||
+          mode !== "All ways to reuse") && (
+          <div className="save-search-row">
+            <button
+              type="button"
+              className="secondary-button"
+              onClick={onSaveSearch}
+            >
+              <Bookmark size={16} />
+              Save this search
+            </button>
+          </div>
+        )}
+
+        {filtered.length ? (
+          <div
+            className={`item-grid ${
+              listingLayout === "list" ? "layout-list" : ""
+            } ${
+              listingDensity === "compact" ? "density-compact" : ""
+            }`}
+          >
+            {filtered.map(item => (
+              <ItemCard
+                key={item.id}
+                item={item}
+                onClick={() => onSelect(item)}
+                isFavorite={isFavorite(item)}
+                onToggleFavorite={onToggleFavorite}
+              />
+            ))}
+          </div>
+        ) : (
+          <div className="empty-state">
+            <div>🔎</div>
+            <h3>No items found</h3>
+            <p>Try another search or clear some filters.</p>
+            <button
+              className="secondary-button"
+              onClick={() => {
+                setQuery("");
+                setCategory("All items");
+                setMode("All ways to reuse");
+              }}
+            >
+              Clear filters
+            </button>
+          </div>
+        )}
+      </section>
+    </>
+  );
 }
+
 
 function ItemCard({
   item,
@@ -1340,7 +2321,7 @@ const PICKUP_LOCATIONS = [
 
 
 
-function MyRequests({ requests, onChange, userId, token, notify, onRequestsRefresh }) {
+function MyRequests({ requests, onChange, userId, token, notify, onRequestsRefresh,  preferredPickup }) {
   const [reviewedIds, setReviewedIds] = useState([]);
   const [reviewForms, setReviewForms] = useState({});
   const [submittingId, setSubmittingId] = useState("");
@@ -1474,19 +2455,32 @@ function MyRequests({ requests, onChange, userId, token, notify, onRequestsRefre
   };
 
 
+
 const updatePickupForm = (requestId, changes) => {
-  setPickupForms(prev => ({
-    ...prev,
-    [requestId]: {
-      location: PICKUP_LOCATIONS[0],
-      customLocation: "",
-      dateTime: "",
-      message: "",
-      ...prev[requestId],
-      ...changes
-    }
-  }));
+  setPickupForms(prev => {
+    const existing = prev[requestId];
+
+    const defaultLocation =
+      preferredPickup === "Other"
+        ? "__OTHER__"
+        : PICKUP_LOCATIONS.includes(preferredPickup)
+          ? preferredPickup
+          : PICKUP_LOCATIONS[0];
+
+    return {
+      ...prev,
+      [requestId]: {
+        location: defaultLocation,
+        customLocation: "",
+        dateTime: "",
+        message: "",
+        ...existing,
+        ...changes,
+      },
+    };
+  });
 };
+
 
 const submitPickupProposal = async requestId => {
   const form = pickupForms[requestId] || {};
@@ -1544,7 +2538,12 @@ const submitPickupProposal = async requestId => {
     setPickupForms(prev => ({
       ...prev,
       [requestId]: {
-        location: PICKUP_LOCATIONS[0],
+        location:
+          preferredPickup === "Other"
+            ? "__OTHER__"
+            : PICKUP_LOCATIONS.includes(preferredPickup)
+              ? preferredPickup
+              : PICKUP_LOCATIONS[0],
         customLocation: "",
         dateTime: "",
         message: ""
@@ -1830,12 +2829,31 @@ const confirmPickupHandover = async requestId => {
                           <button
                             type="button"
                             className="text-button"
-                            onClick={() =>
+                            onClick={() => {
+                              const isOpening = !pickupFormOpen[r.id];
+
+                              if (isOpening) {
+                                setPickupForms(prev => ({
+                                  ...prev,
+                                  [r.id]: prev[r.id] || {
+                                    location:
+                                      preferredPickup === "Other"
+                                        ? "__OTHER__"
+                                        : PICKUP_LOCATIONS.includes(preferredPickup)
+                                          ? preferredPickup
+                                          : PICKUP_LOCATIONS[0],
+                                    customLocation: "",
+                                    dateTime: "",
+                                    message: "",
+                                  },
+                                }));
+                              }
+
                               setPickupFormOpen(prev => ({
                                 ...prev,
-                                [r.id]: !prev[r.id]
-                              }))
-                            }
+                                [r.id]: isOpening,
+                              }));
+                            }}
                           >
                             {pickupFormOpen[r.id]
                               ? "Close form"

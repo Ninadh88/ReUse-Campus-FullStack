@@ -31,11 +31,39 @@ const include = {
 };
 
 
+
 async function createNotification(userId, title, message, type) {
+  const preferenceField = {
+    REQUEST_RECEIVED: "receiveRequestNotifications",
+    REQUEST_APPROVED: "receiveRequestNotifications",
+    REQUEST_REJECTED: "receiveRequestNotifications",
+    REQUEST_CANCELLED: "receiveRequestNotifications",
+    REQUEST_COMPLETED: "receiveRequestNotifications",
+    RETURN_REQUESTED: "receiveRequestNotifications",
+    RETURN_CONFIRMED: "receiveRequestNotifications",
+
+    PICKUP_PROPOSED: "receivePickupNotifications",
+    PICKUP_CONFIRMED: "receivePickupNotifications",
+    PICKUP_COMPLETED: "receivePickupNotifications",
+    PICKUP_HANDOVER_CONFIRMED: "receivePickupNotifications",
+  }[type];
+
+  if (preferenceField) {
+    const user = await prisma.user.findUnique({
+      where: { id: userId },
+      select: { [preferenceField]: true },
+    });
+
+    if (!user || !user[preferenceField]) {
+      return null;
+    }
+  }
+
   return prisma.notification.create({
-    data: { userId, title, message, type }
+    data: { userId, title, message, type },
   });
 }
+
 
 // Get requests sent and received by the logged-in user
 
