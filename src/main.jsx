@@ -33,6 +33,10 @@ async function api(path, {token, ...options}={}) {
   return data;
 }
 
+
+
+
+
 function normalizeItem(raw) {
   return {
     ...raw,
@@ -69,6 +73,9 @@ function App() {
   const [items,setItems] = useState([]);
   const [favorites, setFavorites] = useState([]);
   const [savedSearches, setSavedSearches] = useState([]);
+  const [adminDashboard, setAdminDashboard] = useState(null);
+  const [adminDashboardLoading, setAdminDashboardLoading] = useState(false);
+  const [adminDashboardError, setAdminDashboardError] = useState("");
   const [saveSearchModal, setSaveSearchModal] = useState(false);
   const [editingSearch, setEditingSearch] = useState(null);
   const [profileOpen, setProfileOpen] = useState(false);
@@ -93,6 +100,19 @@ function App() {
   const [preferredPickup, setPreferredPickup] = useState(
     () => localStorage.getItem("reuse-preferred-pickup") || ""
   );
+  async function loadAdminDashboard() {
+  setAdminDashboardLoading(true);
+  setAdminDashboardError("");
+
+  try {
+    const data = await api("/api/admin/dashboard", { token });
+    setAdminDashboard(data);
+  } catch (error) {
+    setAdminDashboardError(error.message);
+  } finally {
+    setAdminDashboardLoading(false);
+  }
+}
   const [query,setQuery] = useState("");
   const [category,setCategory] = useState("All items");
   const [mode,setMode] = useState("All ways to reuse");
@@ -121,6 +141,13 @@ function App() {
     setSellerProfile(null);
   }
 }, [location.pathname]);
+
+useEffect(() => {
+  if (active === "Admin Dashboard" && user?.role === "ADMIN") {
+    loadAdminDashboard();
+  }
+}, [active, user?.role]);
+
   const [toast,setToast] = useState("");
   const [error,setError] = useState("");
   const [busy,setBusy] = useState(false);
@@ -646,7 +673,12 @@ const submitReport = async (data) => {
 
   <p className="nav-label">WORKSPACE</p>
   <nav>
-    {nav.map(({name, icon: Icon}) => (
+    {[
+      ...nav,
+      ...(user?.role === "ADMIN"
+        ? [{ name: "Admin Dashboard", icon: LayoutDashboard }]
+        : [])
+    ].map(({ name, icon: Icon }) => (
       <button
         key={name}
         className={`nav-link ${active === name ? "active" : ""}`}
@@ -1083,6 +1115,14 @@ const submitReport = async (data) => {
         )}
 
         {active==="Dashboard"&&<Dashboard items={items} requests={requests} data={dashboard}/>}
+        {active === "Admin Dashboard" && user?.role === "ADMIN" && (
+          <AdminDashboard
+            data={adminDashboard}
+            loading={adminDashboardLoading}
+            error={adminDashboardError}
+            onRefresh={loadAdminDashboard}
+          />
+        )}
         <footer className="footer"><span>© 2026 ReUse Campus</span><span>Made for a more thoughtful campus <Heart size={12} fill="currentColor"/></span></footer>
         </>
         )}
@@ -3115,6 +3155,177 @@ function Dashboard({items,requests,data}) {
   const rows=data?.byMode||[];
   return <section className="page-section"><div className="eyebrow muted">A LITTLE GOOD GOES A LONG WAY</div><h1>Campus <i>impact.</i></h1><p className="page-subtitle">Live activity from the ReUse Campus database.</p><div className="dashboard-stats"><div><span>Total listings</span><strong>{data?.totalListings??items.length}</strong><small>Across the marketplace</small></div><div><span>Available items</span><strong>{data?.availableItems??0}</strong><small>Ready for a new owner</small></div><div><span>Your listings</span><strong>{data?.myListings??0}</strong><small>Items you've added</small></div><div><span>Pending requests</span><strong>{data?.pendingRequests??0}</strong><small>Waiting for a response</small></div></div><div className="dashboard-bottom"><div className="dash-panel"><div className="panel-title">Ways to reuse <span>LIVE DATA</span></div>{["SELL","EXCHANGE","DONATE","BORROW"].map(m=>{const n=rows.find(x=>x.mode===m)?.count||0;const total=rows.reduce((a,x)=>a+x.count,0)||1;return <div className="bar-row" key={m}><span>{modeFromApi(m)}</span><div className="bar-track"><div className={`bar-fill bar-${m.toLowerCase()}`} style={{width:`${Math.max(4,n/total*100)}%`}}/></div><b>{n}</b></div>})}</div><div className="dash-message"><div className="message-icon"><Leaf size={20}/></div><h3>Every item deserves<br/>a second life.</h3><p>Share something useful today. Someone on campus might be looking for exactly that.</p></div></div></section>;
 }
+
+function AdminDashboard({ data, loading, error, onRefresh }) {
+  const stats = data?.statistics || {};
+
+  const formatDate = (date) =>
+    date
+      ? new Date(date).toLocaleString("en-IN", {
+          dateStyle: "medium",
+          timeStyle: "short"
+        })
+      : "—";
+
+  const reportTarget = (report) =>
+    report.target === "LISTING"
+      ? report.item?.title || "Deleted listing"
+      : report.reportedUser?.name || "Deleted user";
+
+  return (
+    <section className="page-section admin-dashboard">
+      <div className="eyebrow muted">REUSE CAMPUS ADMINISTRATION</div>
+
+      <div className="admin-heading">
+        <div>
+          <h1>Platform <i>overview.</i></h1>
+          <p className="page-subtitle">
+            Monitor marketplace activity, users, transactions and reports.
+          </p>
+        </div>
+
+        <button
+          className="admin-refresh"
+          onClick={onRefresh}
+          disabled={loading}
+        >
+          {loading ? "Refreshing..." : "Refresh data"}
+        </button>
+      </div>
+
+      {error && (
+        <div className="admin-error">
+          {error}
+        </div>
+      )}
+
+      {loading && !data ? (
+        <div className="admin-loading">
+          Loading platform statistics...
+        </div>
+      ) : data ? (
+        <>
+          <div className="dashboard-stats admin-stats">
+            <div>
+              <span>Total users</span>
+              <strong>{stats.totalUsers ?? 0}</strong>
+              <small>{stats.studentUsers ?? 0} student accounts</small>
+            </div>
+
+            <div>
+              <span>Total listings</span>
+              <strong>{stats.totalListings ?? 0}</strong>
+              <small>{stats.availableListings ?? 0} currently available</small>
+            </div>
+
+            <div>
+              <span>Total requests</span>
+              <strong>{stats.totalRequests ?? 0}</strong>
+              <small>{stats.activeRequests ?? 0} active requests</small>
+            </div>
+
+            <div>
+              <span>Pending reports</span>
+              <strong>{stats.pendingReports ?? 0}</strong>
+              <small>{stats.totalReports ?? 0} reports submitted</small>
+            </div>
+          </div>
+
+          <div className="dashboard-stats admin-secondary-stats">
+            <div>
+              <span>Completed transactions</span>
+              <strong>{stats.completedTransactions ?? 0}</strong>
+              <small>Across the platform</small>
+            </div>
+
+            <div>
+              <span>Resolved reports</span>
+              <strong>{stats.resolvedReports ?? 0}</strong>
+              <small>Resolved or dismissed</small>
+            </div>
+          </div>
+
+          <div className="admin-content-grid">
+            <div className="dash-panel admin-panel">
+              <div className="panel-title">
+                Recent reports
+                <span>MODERATION</span>
+              </div>
+
+              {data.recentReports?.length > 0 ? (
+                <div className="admin-record-list">
+                  {data.recentReports.map((report) => (
+                    <div className="admin-record" key={report.id}>
+                      <div className="admin-record-main">
+                        <strong>{report.reason.replaceAll("_", " ")}</strong>
+                        <span>
+                          {report.target} · {reportTarget(report)}
+                        </span>
+                        <small>
+                          Reported by {report.reporter?.name || "Unknown"} ·{" "}
+                          {formatDate(report.createdAt)}
+                        </small>
+                      </div>
+
+                      <span className={`admin-status status-${report.status.toLowerCase()}`}>
+                        {report.status.replaceAll("_", " ")}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="admin-empty">No reports submitted yet.</p>
+              )}
+            </div>
+
+            <div className="dash-panel admin-panel">
+              <div className="panel-title">
+                Recent transactions
+                <span>ACTIVITY</span>
+              </div>
+
+              {data.recentRequests?.length > 0 ? (
+                <div className="admin-record-list">
+                  {data.recentRequests.map((request) => (
+                    <div className="admin-record" key={request.id}>
+                      <div className="admin-record-main">
+                        <strong>
+                          {request.item?.title || "Deleted listing"}
+                        </strong>
+                        <span>
+                          {request.requester?.name || "Unknown buyer"} →{" "}
+                          {request.owner?.name || "Unknown seller"}
+                        </span>
+                        <small>
+                          {request.type} · {formatDate(request.createdAt)}
+                        </small>
+                        <small>
+                          Pickup: {request.pickupStatus.replaceAll("_", " ")}
+                        </small>
+                      </div>
+
+                      <span className={`admin-status status-${request.status.toLowerCase()}`}>
+                        {request.status.replaceAll("_", " ")}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="admin-empty">No transactions yet.</p>
+              )}
+            </div>
+          </div>
+        </>
+      ) : (
+        <div className="admin-empty">
+          No dashboard data available.
+          <button onClick={onRefresh}>Try again</button>
+        </div>
+      )}
+    </section>
+  );
+}
+
 function CreateModal({onClose,onSubmit,busy}) {
   const [form,setForm]=useState({
   title:"",

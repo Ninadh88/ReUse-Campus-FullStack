@@ -76,10 +76,12 @@ const profileSchema = z.object({
   )
 });
 
+
 const safeUser = ({
   id,
   name,
   email,
+  role,
   phone,
   department,
   studyYear,
@@ -90,6 +92,7 @@ const safeUser = ({
   id,
   name,
   email,
+  role,
   phone,
   department,
   studyYear,
@@ -97,6 +100,7 @@ const safeUser = ({
   avatarUrl,
   createdAt
 });
+
 
 const issueToken = (user) =>
   jwt.sign(
