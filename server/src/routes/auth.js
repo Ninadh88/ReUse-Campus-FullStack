@@ -136,6 +136,7 @@ router.post('/register', async (req, res, next) => {
   }
 });
 
+
 router.post('/login', async (req, res, next) => {
   try {
     const parsed = loginSchema.safeParse(req.body);
@@ -159,6 +160,13 @@ router.post('/login', async (req, res, next) => {
       });
     }
 
+    // Prevent suspended accounts from logging in.
+    if (user.isSuspended) {
+      return res.status(403).json({
+        error: 'Your account has been suspended. Please contact an administrator.'
+      });
+    }
+
     res.json({
       user: safeUser(user),
       token: issueToken(user)
@@ -167,6 +175,7 @@ router.post('/login', async (req, res, next) => {
     next(error);
   }
 });
+
 
 router.get('/me', requireAuth, async (req, res, next) => {
   try {

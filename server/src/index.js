@@ -20,6 +20,8 @@ import reviewRoutes from './routes/reviews.js';
 import reportRoutes from './routes/reports.js';
 import savedSearchesRouter from "./routes/savedSearches.js";
 import adminRoutes from './routes/admin.js';
+import adminUsersRoutes from './routes/adminUsers.js';
+import adminReportsRoutes from './routes/adminReports.js';
 
 const app = express();
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -70,6 +72,8 @@ app.use("/api/saved-searches", savedSearchesRouter);
 app.use('/api/reviews', reviewRoutes);
 app.use('/api/reports', reportRoutes);
 app.use('/api/admin', adminRoutes);
+app.use('/api/admin/users', adminUsersRoutes);
+app.use('/api/admin/reports', adminReportsRoutes);
 
 // Static uploaded images
 app.use('/uploads', express.static(path.resolve(here, '../uploads')));

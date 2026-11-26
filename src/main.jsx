@@ -676,7 +676,11 @@ const submitReport = async (data) => {
     {[
       ...nav,
       ...(user?.role === "ADMIN"
-        ? [{ name: "Admin Dashboard", icon: LayoutDashboard }]
+        ? [
+            { name: "Admin Dashboard", icon: LayoutDashboard },
+            { name: "User Management", icon: Users },
+            { name: "Admin Reports", icon: Flag }
+          ]
         : [])
     ].map(({ name, icon: Icon }) => (
       <button
@@ -1121,6 +1125,19 @@ const submitReport = async (data) => {
             loading={adminDashboardLoading}
             error={adminDashboardError}
             onRefresh={loadAdminDashboard}
+          />
+        )}
+        {active === "User Management" && user?.role === "ADMIN" && (
+          <AdminUserManagement
+            token={token}
+            currentUser={user}
+            onNotify={notify}
+          />
+        )}
+        {active === "Admin Reports" && user?.role === "ADMIN" && (
+          <AdminReports
+            token={token}
+            onNotify={notify}
           />
         )}
         <footer className="footer"><span>© 2026 ReUse Campus</span><span>Made for a more thoughtful campus <Heart size={12} fill="currentColor"/></span></footer>
@@ -3154,6 +3171,1429 @@ const confirmPickupHandover = async requestId => {
 function Dashboard({items,requests,data}) {
   const rows=data?.byMode||[];
   return <section className="page-section"><div className="eyebrow muted">A LITTLE GOOD GOES A LONG WAY</div><h1>Campus <i>impact.</i></h1><p className="page-subtitle">Live activity from the ReUse Campus database.</p><div className="dashboard-stats"><div><span>Total listings</span><strong>{data?.totalListings??items.length}</strong><small>Across the marketplace</small></div><div><span>Available items</span><strong>{data?.availableItems??0}</strong><small>Ready for a new owner</small></div><div><span>Your listings</span><strong>{data?.myListings??0}</strong><small>Items you've added</small></div><div><span>Pending requests</span><strong>{data?.pendingRequests??0}</strong><small>Waiting for a response</small></div></div><div className="dashboard-bottom"><div className="dash-panel"><div className="panel-title">Ways to reuse <span>LIVE DATA</span></div>{["SELL","EXCHANGE","DONATE","BORROW"].map(m=>{const n=rows.find(x=>x.mode===m)?.count||0;const total=rows.reduce((a,x)=>a+x.count,0)||1;return <div className="bar-row" key={m}><span>{modeFromApi(m)}</span><div className="bar-track"><div className={`bar-fill bar-${m.toLowerCase()}`} style={{width:`${Math.max(4,n/total*100)}%`}}/></div><b>{n}</b></div>})}</div><div className="dash-message"><div className="message-icon"><Leaf size={20}/></div><h3>Every item deserves<br/>a second life.</h3><p>Share something useful today. Someone on campus might be looking for exactly that.</p></div></div></section>;
+}
+
+
+function AdminUserManagement({ token, currentUser, onNotify }) {
+  const [users, setUsers] = useState([]);
+  const [pagination, setPagination] = useState({
+    page: 1,
+    limit: 20,
+    totalUsers: 0,
+    totalPages: 1,
+  });
+
+  const [search, setSearch] = useState("");
+  const [roleFilter, setRoleFilter] = useState("");
+  const [statusFilter, setStatusFilter] = useState("");
+
+  const [selectedUser, setSelectedUser] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [error, setError] = useState("");
+  const [actionLoading, setActionLoading] = useState(false);
+
+  const loadUsers = async () => {
+    try {
+      setLoading(true);
+      setError("");
+
+      const params = new URLSearchParams({
+        page: String(pagination.page),
+        limit: "20",
+      });
+
+      if (search.trim()) params.set("search", search.trim());
+      if (roleFilter) params.set("role", roleFilter);
+      if (statusFilter) params.set("status", statusFilter);
+
+      const data = await api(
+        `/api/admin/users?${params.toString()}`,
+        { token }
+      );
+
+      setUsers(data.users || []);
+      setPagination(data.pagination);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    loadUsers();
+  }, [search, roleFilter, statusFilter, pagination.page]);
+
+  const openUserDetails = async (userId) => {
+    try {
+      setDetailLoading(true);
+
+      const data = await api(`/api/admin/users/${userId}`, { token });
+
+      setSelectedUser(data.user);
+    } catch (err) {
+      onNotify(err.message);
+    } finally {
+      setDetailLoading(false);
+    }
+  };
+
+  const handleSuspension = async (target) => {
+    const nextStatus = !target.isSuspended;
+
+    if (target.id === currentUser.id && nextStatus) {
+      onNotify("You cannot suspend your own account.");
+      return;
+    }
+
+    let reason = "";
+
+    if (nextStatus) {
+      reason = window.prompt(
+        `Enter a reason for suspending ${target.name}:`
+      );
+
+      if (reason === null) return;
+
+      if (reason.trim().length > 500) {
+        onNotify("Reason must be 500 characters or fewer.");
+        return;
+      }
+
+      if (!window.confirm(`Suspend ${target.name}'s account?`)) return;
+    } else {
+      if (!window.confirm(`Reactivate ${target.name}'s account?`)) return;
+    }
+
+    try {
+      setActionLoading(true);
+
+      await api(`/api/admin/users/${target.id}/suspension`, {
+        method: "PATCH",
+        token,
+        body: JSON.stringify({
+          isSuspended: nextStatus,
+          ...(nextStatus ? { reason: reason.trim() } : {}),
+        }),
+      });
+
+      onNotify(
+        nextStatus
+          ? "Account suspended successfully."
+          : "Account reactivated successfully."
+      );
+
+      await loadUsers();
+      await openUserDetails(target.id);
+    } catch (err) {
+      onNotify(err.message);
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const handleRoleChange = async (target) => {
+    const nextRole = target.role === "ADMIN" ? "STUDENT" : "ADMIN";
+
+    if (target.id === currentUser.id && nextRole !== "ADMIN") {
+      onNotify("You cannot demote your own admin account.");
+      return;
+    }
+
+    const confirmed = window.confirm(
+      `Change ${target.name}'s role from ${target.role} to ${nextRole}?`
+    );
+
+    if (!confirmed) return;
+
+    try {
+      setActionLoading(true);
+
+      await api(`/api/admin/users/${target.id}/role`, {
+        method: "PATCH",
+        token,
+        body: JSON.stringify({ role: nextRole }),
+      });
+
+      onNotify(`User role updated to ${nextRole}.`);
+
+      await loadUsers();
+      await openUserDetails(target.id);
+    } catch (err) {
+      onNotify(err.message);
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const formatDate = (date) => {
+    if (!date) return "—";
+
+    return new Date(date).toLocaleDateString("en-IN", {
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+    });
+  };
+
+  const cardStyle = {
+    background: "var(--panel, #fff)",
+    border: "1px solid var(--border, #e5e7eb)",
+    borderRadius: "14px",
+    padding: "14px",
+  };
+
+  const buttonStyle = {
+    padding: "9px 13px",
+    borderRadius: "9px",
+    border: "1px solid var(--border, #ddd)",
+    background: "var(--panel, #fff)",
+    color: "inherit",
+    cursor: "pointer",
+    fontSize: "13px",
+    fontWeight: 600,
+  };
+
+  return (
+    <section className="page-section">
+      <div style={{
+        display: "flex",
+        justifyContent: "space-between",
+        alignItems: "center",
+        gap: "12px",
+        flexWrap: "wrap",
+        marginBottom: "16px"
+      }}>
+        <div>
+          <p className="eyebrow muted">ADMINISTRATION</p>
+          <h2>User Management</h2>
+          <p className="muted">
+            Manage registered users, roles and account access.
+          </p>
+        </div>
+
+        <button
+          style={buttonStyle}
+          onClick={loadUsers}
+          disabled={loading}
+        >
+          <RefreshCw size={14} style={{ marginRight: 6 }} />
+          Refresh
+        </button>
+      </div>
+
+      <div style={{
+        display: "grid",
+        gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))",
+        gap: "12px",
+        marginBottom: "16px"
+      }}>
+        <div style={{
+          background: "var(--panel, #fff)",
+          border: "1px solid var(--border, #e5e7eb)",
+          borderRadius: "14px",
+          padding: "14px 18px",
+        }}>
+          <p className="muted" style={{ margin: "0 0 8px" }}>Total users</p>
+          <h2 style={{ margin: 0, fontSize: "26px" }}>{pagination.totalUsers}</h2>
+        </div>
+
+        <div style={{
+          background: "var(--panel, #fff)",
+          border: "1px solid var(--border, #e5e7eb)",
+          borderRadius: "14px",
+          padding: "14px 18px",
+        }}>
+          <p className="muted" style={{ margin: "0 0 8px" }}>Showing</p>
+          <h2 style={{ margin: 0, fontSize: "26px" }}>{users.length}</h2>
+        </div>
+
+        <div style={{
+          background: "var(--panel, #fff)",
+          border: "1px solid var(--border, #e5e7eb)",
+          borderRadius: "14px",
+          padding: "14px 18px",
+        }}>
+          <p className="muted" style={{ margin: "0 0 8px" }}>Page</p>
+          <h2 style={{ margin: 0, fontSize: "26px" }}>
+            {pagination.page} / {pagination.totalPages || 1}
+          </h2>
+        </div>
+      </div>
+
+      <div style={{
+        ...cardStyle,
+        padding: "12px",
+        display: "flex",
+        flexWrap: "wrap",
+        gap: "12px",
+        marginBottom: "16px"
+      }}>
+        <div style={{ flex: "2 1 220px", position: "relative" }}>
+          <Search
+            size={17}
+            style={{
+              position: "absolute",
+              left: 12,
+              top: 12,
+              opacity: 0.5
+            }}
+          />
+          <input
+            value={search}
+            onChange={(e) => {
+              setSearch(e.target.value);
+              setPagination((prev) => ({ ...prev, page: 1 }));
+            }}
+            placeholder="Search by name or email..."
+            style={{
+              width: "100%",
+              padding: "9px 12px 9px 38px",
+              borderRadius: "9px",
+              border: "1px solid var(--border, #ddd)",
+              background: "var(--bg, #fff)",
+              color: "inherit",
+              boxSizing: "border-box"
+            }}
+          />
+        </div>
+
+        <select
+          value={roleFilter}
+          onChange={(e) => {
+            setRoleFilter(e.target.value);
+            setPagination((prev) => ({ ...prev, page: 1 }));
+          }}
+          style={buttonStyle}
+        >
+          <option value="">All roles</option>
+          <option value="STUDENT">Students</option>
+          <option value="ADMIN">Admins</option>
+        </select>
+
+        <select
+          value={statusFilter}
+          onChange={(e) => {
+            setStatusFilter(e.target.value);
+            setPagination((prev) => ({ ...prev, page: 1 }));
+          }}
+          style={buttonStyle}
+        >
+          <option value="">All statuses</option>
+          <option value="ACTIVE">Active</option>
+          <option value="SUSPENDED">Suspended</option>
+        </select>
+      </div>
+
+      {error && (
+        <div style={{ ...cardStyle, marginBottom: 16 }}>
+          <p style={{ color: "#dc2626" }}>{error}</p>
+          <button style={buttonStyle} onClick={loadUsers}>
+            Try again
+          </button>
+        </div>
+      )}
+
+      <div style={{
+        display: "grid",
+        gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))",
+        gap: "14px",
+        alignItems: "start"
+      }}>
+        <div style={cardStyle}>
+          <h3 style={{ marginTop: 0 }}>Registered users</h3>
+
+          {loading ? (
+            <p className="muted">Loading users...</p>
+          ) : users.length === 0 ? (
+            <p className="muted">No users found.</p>
+          ) : (
+            <div>
+              {users.map((person) => (
+                <div
+                  key={person.id}
+                  style={{
+                    padding: "10px 0",
+                    borderBottom: "1px solid var(--border, #eee)",
+                    display: "flex",
+                    alignItems: "center",
+                    gap: "11px"
+                  }}
+                >
+                  <div style={{
+                    width: 36,
+                    height: 36,
+                    borderRadius: "50%",
+                    background: "var(--surface, #eee)",
+                    display: "grid",
+                    placeItems: "center",
+                    flexShrink: 0,
+                    overflow: "hidden"
+                  }}>
+                    {person.avatarUrl ? (
+                      <img
+                        src={person.avatarUrl}
+                        alt=""
+                        style={{
+                          width: "100%",
+                          height: "100%",
+                          objectFit: "cover"
+                        }}
+                      />
+                    ) : (
+                      <UserRound size={19} />
+                    )}
+                  </div>
+
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <strong style={{
+                      display: "block",
+                      overflow: "hidden",
+                      textOverflow: "ellipsis"
+                    }}>
+                      {person.name}
+                    </strong>
+                    <small className="muted">{person.email}</small>
+
+                    <div style={{
+                      display: "flex",
+                      gap: 6,
+                      flexWrap: "wrap",
+                      marginTop: 5
+                    }}>
+                      <small>{person.role}</small>
+                      <small>·</small>
+                      <small style={{
+                        color: person.isSuspended ? "#dc2626" : "#16a34a"
+                      }}>
+                        {person.isSuspended ? "Suspended" : "Active"}
+                      </small>
+                    </div>
+                  </div>
+
+                  <button
+                    style={buttonStyle}
+                    onClick={() => openUserDetails(person.id)}
+                  >
+                    View
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+
+          <div style={{
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "center",
+            marginTop: 16,
+            gap: 10
+          }}>
+            <button
+              style={buttonStyle}
+              disabled={pagination.page <= 1 || loading}
+              onClick={() =>
+                setPagination((prev) => ({
+                  ...prev,
+                  page: prev.page - 1
+                }))
+              }
+            >
+              Previous
+            </button>
+
+            <small className="muted">
+              Page {pagination.page} of {pagination.totalPages || 1}
+            </small>
+
+            <button
+              style={buttonStyle}
+              disabled={
+                pagination.page >= pagination.totalPages || loading
+              }
+              onClick={() =>
+                setPagination((prev) => ({
+                  ...prev,
+                  page: prev.page + 1
+                }))
+              }
+            >
+              Next
+            </button>
+          </div>
+        </div>
+
+        <div style={cardStyle}>
+          <h3 style={{ marginTop: 0 }}>User details</h3>
+
+          {detailLoading ? (
+            <p className="muted">Loading user details...</p>
+          ) : !selectedUser ? (
+            <div style={{ padding: "25px 0", textAlign: "center" }}>
+              <Users size={30} style={{ opacity: 0.4 }} />
+              <p className="muted">
+                Select a user to view their profile and manage their account.
+              </p>
+            </div>
+          ) : (
+            <>
+              <div style={{ marginBottom: 18 }}>
+                <h2 style={{ marginBottom: 5 }}>
+                  {selectedUser.name}
+                </h2>
+                <p className="muted">{selectedUser.email}</p>
+              </div>
+
+              <div style={{
+                display: "grid",
+                gridTemplateColumns: "1fr 1fr",
+                gap: 12,
+                marginBottom: 18
+              }}>
+                <div>
+                  <small className="muted">Role</small>
+                  <p><strong>{selectedUser.role}</strong></p>
+                </div>
+
+                <div>
+                  <small className="muted">Account status</small>
+                  <p>
+                    <strong>
+                      {selectedUser.isSuspended ? "Suspended" : "Active"}
+                    </strong>
+                  </p>
+                </div>
+
+                <div>
+                  <small className="muted">Department</small>
+                  <p>{selectedUser.department || "—"}</p>
+                </div>
+
+                <div>
+                  <small className="muted">Study year</small>
+                  <p>{selectedUser.studyYear || "—"}</p>
+                </div>
+
+                <div>
+                  <small className="muted">Phone</small>
+                  <p>{selectedUser.phone || "—"}</p>
+                </div>
+
+                <div>
+                  <small className="muted">Joined</small>
+                  <p>{formatDate(selectedUser.createdAt)}</p>
+                </div>
+              </div>
+
+              {selectedUser.isSuspended && (
+                <div style={{
+                  padding: 12,
+                  borderRadius: 9,
+                  background: "rgba(220,38,38,0.08)",
+                  marginBottom: 16
+                }}>
+                  <strong style={{ color: "#dc2626" }}>
+                    Suspension information
+                  </strong>
+                  <p style={{ marginBottom: 5 }}>
+                    Reason: {selectedUser.suspensionReason || "Not specified"}
+                  </p>
+                  <small className="muted">
+                    Suspended on: {formatDate(selectedUser.suspendedAt)}
+                  </small>
+                </div>
+              )}
+
+              <h4>Activity statistics</h4>
+
+              <div style={{
+                display: "grid",
+                gridTemplateColumns: "1fr 1fr",
+                gap: 10,
+                marginBottom: 20
+              }}>
+                {[
+                  ["Listings", selectedUser._count?.items],
+                  ["Requests sent", selectedUser._count?.sentRequests],
+                  ["Requests received", selectedUser._count?.ownedRequests],
+                  ["Reviews given", selectedUser._count?.reviewsGiven],
+                  ["Reviews received", selectedUser._count?.reviewsReceived],
+                  ["Reports made", selectedUser._count?.reportsMade],
+                  ["Reports against", selectedUser._count?.reportsAgainst],
+                ].map(([label, value]) => (
+                  <div
+                    key={label}
+                    style={{
+                      padding: 9,
+                      borderRadius: 9,
+                      background: "var(--surface, #f5f5f5)"
+                    }}
+                  >
+                    <small className="muted">{label}</small>
+                    <h3 style={{ margin: "5px 0 0" }}>
+                      {value ?? 0}
+                    </h3>
+                  </div>
+                ))}
+              </div>
+
+              <h4>Account actions</h4>
+
+              <div style={{
+                display: "flex",
+                flexWrap: "wrap",
+                gap: 9
+              }}>
+                <button
+                  style={buttonStyle}
+                  disabled={actionLoading}
+                  onClick={() => handleSuspension(selectedUser)}
+                >
+                  {selectedUser.isSuspended
+                    ? "Reactivate account"
+                    : "Suspend account"}
+                </button>
+
+                <button
+                  style={buttonStyle}
+                  disabled={
+                    actionLoading ||
+                    selectedUser.id === currentUser.id
+                  }
+                  onClick={() => handleRoleChange(selectedUser)}
+                >
+                  {selectedUser.role === "ADMIN"
+                    ? "Demote to student"
+                    : "Promote to admin"}
+                </button>
+              </div>
+            </>
+          )}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+
+function AdminReports({ token, onNotify }) {
+  const [reports, setReports] = useState([]);
+  const [selectedReport, setSelectedReport] = useState(null);
+
+  const [pagination, setPagination] = useState({
+    page: 1,
+    limit: 20,
+    totalReports: 0,
+    totalPages: 0,
+  });
+
+  const [statusFilter, setStatusFilter] = useState("");
+  const [targetFilter, setTargetFilter] = useState("");
+  const [search, setSearch] = useState("");
+
+  const [counts, setCounts] = useState({
+    PENDING: 0,
+    REVIEWED: 0,
+    RESOLVED: 0,
+    DISMISSED: 0,
+  });
+
+  const [loading, setLoading] = useState(true);
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+
+  const [draftStatus, setDraftStatus] = useState("PENDING");
+  const [adminNote, setAdminNote] = useState("");
+  const [reportHistory, setReportHistory] = useState([]);
+  const [historyLoading, setHistoryLoading] = useState(false);
+
+  const cardStyle = {
+    background: "var(--panel, #fff)",
+    border: "1px solid var(--border, #e5e7eb)",
+    borderRadius: 14,
+    padding: 14,
+  };
+
+  const buttonStyle = {
+    padding: "9px 13px",
+    borderRadius: 9,
+    border: "1px solid var(--border, #ddd)",
+    background: "var(--panel, #fff)",
+    color: "inherit",
+    cursor: "pointer",
+    fontSize: 13,
+    fontWeight: 600,
+  };
+
+  const formatDate = (date) => {
+    if (!date) return "—";
+
+    return new Date(date).toLocaleString("en-IN", {
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+  };
+
+  const loadReports = async () => {
+    try {
+      setLoading(true);
+      setError("");
+
+      const params = new URLSearchParams({
+        page: String(pagination.page),
+        limit: "20",
+      });
+
+      if (statusFilter) params.set("status", statusFilter);
+      if (targetFilter) params.set("target", targetFilter);
+
+      const data = await api(
+        `/api/admin/reports?${params.toString()}`,
+        { token }
+      );
+
+      setReports(data.reports || []);
+      setPagination(data.pagination);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const loadCounts = async () => {
+    try {
+      const statuses = [
+        "PENDING",
+        "REVIEWED",
+        "RESOLVED",
+        "DISMISSED",
+      ];
+
+      const results = await Promise.all(
+        statuses.map((status) =>
+          api(
+            `/api/admin/reports?status=${status}&limit=1`,
+            { token }
+          )
+        )
+      );
+
+      const nextCounts = {};
+
+      statuses.forEach((status, index) => {
+        nextCounts[status] =
+          results[index].pagination.totalReports;
+      });
+
+      setCounts(nextCounts);
+    } catch (err) {
+      console.error("Could not load report counts:", err);
+    }
+  };
+
+  useEffect(() => {
+    loadReports();
+  }, [statusFilter, targetFilter, pagination.page]);
+
+  useEffect(() => {
+    loadCounts();
+  }, []);
+
+  
+  const openReport = async (reportId) => {
+    try {
+      setDetailLoading(true);
+      setHistoryLoading(true);
+
+      const [reportData, historyData] = await Promise.all([
+        api(`/api/admin/reports/${reportId}`, { token }),
+        api(`/api/admin/reports/${reportId}/history`, { token })
+      ]);
+
+      setSelectedReport(reportData.report);
+      setDraftStatus(reportData.report.status);
+      setAdminNote(reportData.report.adminNote || "");
+      setReportHistory(historyData.actions || []);
+    } catch (err) {
+      onNotify(err.message);
+    } finally {
+      setDetailLoading(false);
+      setHistoryLoading(false);
+    }
+  };
+
+
+  const updateReport = async () => {
+    if (!selectedReport) return;
+
+    if (adminNote.trim().length > 500) {
+      onNotify("Admin note must be 500 characters or fewer.");
+      return;
+    }
+
+    if (
+      ["RESOLVED", "DISMISSED"].includes(draftStatus) &&
+      !window.confirm(
+        `Are you sure you want to mark this report as ${draftStatus}?`
+      )
+    ) {
+      return;
+    }
+
+    try {
+      setSaving(true);
+
+      const data = await api(
+        `/api/admin/reports/${selectedReport.id}/status`,
+        {
+          method: "PATCH",
+          token,
+          body: JSON.stringify({
+            status: draftStatus,
+            adminNote,
+          }),
+        }
+      );
+
+      // Update the selected report immediately.
+      const updatedReport = {
+        ...selectedReport,
+        ...data.report,
+      };
+
+      setSelectedReport(updatedReport);
+      const historyData = await api(
+        `/api/admin/reports/${selectedReport.id}/history`,
+        { token }
+      );
+
+      setReportHistory(historyData.actions || []);
+
+      // Update the report list immediately.
+      setReports((previous) =>
+        previous.map((report) =>
+          report.id === updatedReport.id
+            ? { ...report, ...updatedReport }
+            : report
+        )
+      );
+
+      onNotify("Report updated successfully.");
+
+      // Refresh the list and counters without refreshing the page.
+      await loadReports();
+      await loadCounts();
+    } catch (err) {
+      onNotify(err.message);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const filteredReports = reports.filter((report) => {
+    const term = search.trim().toLowerCase();
+
+    if (!term) return true;
+
+    return [
+      report.id,
+      report.reason,
+      report.description,
+      report.reporter?.name,
+      report.reporter?.email,
+      report.reportedUser?.name,
+      report.item?.title,
+    ]
+      .filter(Boolean)
+      .some((value) =>
+        String(value).toLowerCase().includes(term)
+      );
+  });
+
+  const statusColor = (status) => {
+    const colors = {
+      PENDING: "#d97706",
+      REVIEWED: "#2563eb",
+      RESOLVED: "#16a34a",
+      DISMISSED: "#6b7280",
+    };
+
+    return colors[status] || "inherit";
+  };
+
+  const inputStyle = {
+    width: "100%",
+    padding: 9,
+    borderRadius: 9,
+    border: "1px solid var(--border, #ddd)",
+    background: "var(--bg, #fff)",
+    color: "inherit",
+    boxSizing: "border-box",
+  };
+
+  return (
+    <section className="page-section">
+      <div style={{
+        display: "flex",
+        justifyContent: "space-between",
+        alignItems: "center",
+        flexWrap: "wrap",
+        gap: 12,
+        marginBottom: 16,
+      }}>
+        <div>
+          <p className="eyebrow muted">ADMINISTRATION</p>
+          <h2>Report Management</h2>
+          <p className="muted">
+            Review reports submitted by campus members.
+          </p>
+        </div>
+
+        <button
+          style={buttonStyle}
+          onClick={() => {
+            loadReports();
+            loadCounts();
+          }}
+          disabled={loading}
+        >
+          <RefreshCw size={14} style={{ marginRight: 6 }} />
+          Refresh
+        </button>
+      </div>
+
+      {/* Report status statistics */}
+      <div style={{
+        display: "grid",
+        gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))",
+        gap: 12,
+        marginBottom: 16,
+      }}>
+        {[
+          ["Pending", "PENDING"],
+          ["Under review", "REVIEWED"],
+          ["Resolved", "RESOLVED"],
+          ["Dismissed", "DISMISSED"],
+        ].map(([label, status]) => (
+          <button
+            key={status}
+            onClick={() => {
+              setStatusFilter(
+                statusFilter === status ? "" : status
+              );
+              setPagination((prev) => ({
+                ...prev,
+                page: 1,
+              }));
+            }}
+            style={{
+              ...cardStyle,
+              padding: "14px 18px",
+              textAlign: "left",
+              cursor: "pointer",
+              borderColor:
+                statusFilter === status
+                  ? statusColor(status)
+                  : "var(--border, #e5e7eb)",
+            }}
+          >
+            <p className="muted" style={{ margin: 0 }}>
+              {label}
+            </p>
+            <h2 style={{
+              margin: "6px 0 0",
+              fontSize: 26,
+              color: statusColor(status),
+            }}>
+              {counts[status]}
+            </h2>
+          </button>
+        ))}
+      </div>
+
+      {/* Filters */}
+      <div style={{
+        ...cardStyle,
+        display: "flex",
+        flexWrap: "wrap",
+        gap: 12,
+        marginBottom: 16,
+        padding: "12px",
+      }}>
+        <div style={{ flex: "2 1 220px" }}>
+          <input
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search reports on this page..."
+            style={inputStyle}
+          />
+        </div>
+
+        <select
+          value={statusFilter}
+          onChange={(e) => {
+            setStatusFilter(e.target.value);
+            setPagination((prev) => ({
+              ...prev,
+              page: 1,
+            }));
+          }}
+          style={buttonStyle}
+        >
+          <option value="">All statuses</option>
+          <option value="PENDING">Pending</option>
+          <option value="REVIEWED">Under review</option>
+          <option value="RESOLVED">Resolved</option>
+          <option value="DISMISSED">Dismissed</option>
+        </select>
+
+        <select
+          value={targetFilter}
+          onChange={(e) => {
+            setTargetFilter(e.target.value);
+            setPagination((prev) => ({
+              ...prev,
+              page: 1,
+            }));
+          }}
+          style={buttonStyle}
+        >
+          <option value="">All report types</option>
+          <option value="LISTING">Listings</option>
+          <option value="USER">Users</option>
+        </select>
+      </div>
+
+      {error && (
+        <div style={{
+          ...cardStyle,
+          marginBottom: 18,
+          color: "#dc2626",
+        }}>
+          {error}
+          <button
+            style={{ ...buttonStyle, marginLeft: 12 }}
+            onClick={loadReports}
+          >
+            Retry
+          </button>
+        </div>
+      )}
+
+      {/* Reports list and details */}
+      <div style={{
+        display: "grid",
+        gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))",
+        gap: 14,
+        alignItems: "start",
+      }}>
+        <div style={cardStyle}>
+          <h3 style={{ marginTop: 0 }}>Submitted reports</h3>
+
+          {loading ? (
+            <p className="muted">Loading reports...</p>
+          ) : filteredReports.length === 0 ? (
+            <p className="muted">
+              No reports found for these filters.
+            </p>
+          ) : (
+            filteredReports.map((report) => (
+              <div
+                key={report.id}
+                style={{
+                  padding: "10px 0",
+                  borderBottom: "1px solid var(--border, #eee)",
+                }}
+              >
+                <div style={{
+                  display: "flex",
+                  justifyContent: "space-between",
+                  gap: 8,
+                  alignItems: "center",
+                }}>
+                  <strong>
+                    {report.target === "LISTING"
+                      ? "Listing report"
+                      : "User report"}
+                  </strong>
+
+                  <small style={{
+                    color: statusColor(report.status),
+                    fontWeight: 700,
+                  }}>
+                    {report.status}
+                  </small>
+                </div>
+
+                <p style={{ margin: "7px 0 4px" }}>
+                  {report.reason.replaceAll("_", " ")}
+                </p>
+
+                <small className="muted">
+                  {report.item?.title ||
+                    report.reportedUser?.name ||
+                    "Reported content unavailable"}
+                </small>
+
+                <div style={{
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  marginTop: 10,
+                }}>
+                  <small className="muted">
+                    {formatDate(report.createdAt)}
+                  </small>
+
+                  <button
+                    style={buttonStyle}
+                    onClick={() => openReport(report.id)}
+                  >
+                    View details
+                  </button>
+                </div>
+              </div>
+            ))
+          )}
+
+          <div style={{
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "center",
+            gap: 8,
+            marginTop: 16,
+          }}>
+            <button
+              style={buttonStyle}
+              disabled={pagination.page <= 1 || loading}
+              onClick={() =>
+                setPagination((prev) => ({
+                  ...prev,
+                  page: prev.page - 1,
+                }))
+              }
+            >
+              Previous
+            </button>
+
+            <small className="muted">
+              Page {pagination.page} of {pagination.totalPages || 1}
+            </small>
+
+            <button
+              style={buttonStyle}
+              disabled={
+                pagination.page >= pagination.totalPages || loading
+              }
+              onClick={() =>
+                setPagination((prev) => ({
+                  ...prev,
+                  page: prev.page + 1,
+                }))
+              }
+            >
+              Next
+            </button>
+          </div>
+
+          <small className="muted">
+            {pagination.totalReports} total reports
+          </small>
+        </div>
+
+        {/* Selected report details */}
+        <div style={cardStyle}>
+          <h3 style={{ marginTop: 0 }}>Report details</h3>
+
+          {detailLoading ? (
+            <p className="muted">Loading report details...</p>
+          ) : !selectedReport ? (
+            <div style={{
+              textAlign: "center",
+              padding: "30px 10px",
+            }}>
+              <Flag size={30} style={{ opacity: 0.4 }} />
+              <p className="muted">
+                Select a report to investigate and manage it.
+              </p>
+            </div>
+          ) : (
+            <>
+              <div style={{ marginBottom: 16 }}>
+                <small className="muted">Report ID</small>
+                <p style={{ overflowWrap: "anywhere" }}>
+                  {selectedReport.id}
+                </p>
+
+                <small className="muted">Submitted</small>
+                <p>{formatDate(selectedReport.createdAt)}</p>
+
+                <small className="muted">Report reason</small>
+                <p>
+                  <strong>
+                    {selectedReport.reason.replaceAll("_", " ")}
+                  </strong>
+                </p>
+
+                <small className="muted">Description</small>
+                <p style={{ whiteSpace: "pre-wrap" }}>
+                  {selectedReport.description || "No description provided."}
+                </p>
+              </div>
+
+              <div style={{
+                padding: 13,
+                borderRadius: 10,
+                background: "var(--surface, #f5f5f5)",
+                marginBottom: 16,
+              }}>
+                <h4 style={{ marginTop: 0 }}>Reporter</h4>
+                <p style={{ marginBottom: 4 }}>
+                  {selectedReport.reporter?.name || "Unavailable"}
+                </p>
+                <small className="muted">
+                  {selectedReport.reporter?.email || "—"}
+                </small>
+              </div>
+
+              {selectedReport.target === "LISTING" && (
+                <div style={{
+                  padding: 13,
+                  borderRadius: 10,
+                  background: "var(--surface, #f5f5f5)",
+                  marginBottom: 16,
+                }}>
+                  <h4 style={{ marginTop: 0 }}>Reported listing</h4>
+
+                  {selectedReport.item ? (
+                    <>
+                      {(
+                        selectedReport.item.imageUrls?.length
+                          ? selectedReport.item.imageUrls
+                          : selectedReport.item.imageUrl
+                            ? [selectedReport.item.imageUrl]
+                            : []
+                      ).map((url, index) => (
+                        <img
+                          key={index}
+                          src={url}
+                          alt="Reported listing"
+                          style={{
+                            width: "100%",
+                            maxHeight: 180,
+                            objectFit: "cover",
+                            borderRadius: 9,
+                            marginBottom: 8,
+                          }}
+                        />
+                      ))}
+
+                      <strong>{selectedReport.item.title}</strong>
+                      <p>{selectedReport.item.description}</p>
+                      <small className="muted">
+                        {selectedReport.item.category} ·{" "}
+                        {selectedReport.item.mode} ·{" "}
+                        {selectedReport.item.status}
+                      </small>
+                      <p>
+                        Owner: {selectedReport.item.owner?.name || "Unavailable"}
+                      </p>
+                      <small className="muted">
+                        {selectedReport.item.owner?.email || "—"}
+                      </small>
+                    </>
+                  ) : (
+                    <p className="muted">
+                      The reported listing is no longer available.
+                    </p>
+                  )}
+                </div>
+              )}
+
+              {selectedReport.target === "USER" && (
+                <div style={{
+                  padding: 13,
+                  borderRadius: 10,
+                  background: "var(--surface, #f5f5f5)",
+                  marginBottom: 16,
+                }}>
+                  <h4 style={{ marginTop: 0 }}>Reported user</h4>
+
+                  {selectedReport.reportedUser ? (
+                    <>
+                      <p>{selectedReport.reportedUser.name}</p>
+                      <small className="muted">
+                        {selectedReport.reportedUser.email}
+                      </small>
+                      <p>
+                        Account status:{" "}
+                        {selectedReport.reportedUser.isSuspended
+                          ? "Suspended"
+                          : "Active"}
+                      </p>
+                    </>
+                  ) : (
+                    <p className="muted">
+                      The reported user is no longer available.
+                    </p>
+                  )}
+                </div>
+              )}
+
+              <div style={{ marginBottom: 16 }}>
+                <small className="muted">Current status</small>
+                <p style={{
+                  color: statusColor(selectedReport.status),
+                  fontWeight: 700,
+                }}>
+                  {selectedReport.status}
+                </p>
+
+                <small className="muted">Last reviewed</small>
+                <p>{formatDate(selectedReport.reviewedAt)}</p>
+              </div>
+
+              <h4>Update report</h4>
+
+              <label style={{
+                display: "block",
+                marginBottom: 7,
+                fontSize: 13,
+                fontWeight: 600,
+              }}>
+                Report status
+              </label>
+
+              <select
+                value={draftStatus}
+                onChange={(e) => setDraftStatus(e.target.value)}
+                style={{
+                  ...inputStyle,
+                  marginBottom: 14,
+                }}
+              >
+                <option value="PENDING">Pending</option>
+                <option value="REVIEWED">Under review</option>
+                <option value="RESOLVED">Resolved</option>
+                <option value="DISMISSED">Dismissed</option>
+              </select>
+
+              <label style={{
+                display: "block",
+                marginBottom: 7,
+                fontSize: 13,
+                fontWeight: 600,
+              }}>
+                Administrator note
+              </label>
+
+              <textarea
+                value={adminNote}
+                onChange={(e) => setAdminNote(e.target.value)}
+                maxLength={500}
+                rows={4}
+                placeholder="Add investigation notes or explain your decision..."
+                style={{
+                  ...inputStyle,
+                  resize: "vertical",
+                  marginBottom: 6,
+                }}
+              />
+
+              <small className="muted">
+                {adminNote.length}/500 characters
+              </small>
+
+              <button
+                onClick={updateReport}
+                disabled={saving}
+                style={{
+                  ...buttonStyle,
+                  width: "100%",
+                  marginTop: 14,
+                  background: "var(--accent, #285b45)",
+                  color: "#fff",
+                  border: "none",
+                  opacity: saving ? 0.6 : 1,
+                }}
+              >
+                {saving ? "Saving..." : "Save report changes"}
+              </button>
+
+              {/* Administrator action history */}
+              <div style={{ marginTop: 25 }}>
+                <h4>Administrator action history</h4>
+
+                {historyLoading ? (
+                  <p className="muted">Loading action history...</p>
+                ) : reportHistory.length === 0 ? (
+                  <p className="muted">
+                    No administrator actions recorded yet.
+                  </p>
+                ) : (
+                  <div style={{
+                    borderLeft: "2px solid var(--border, #ddd)",
+                    marginLeft: 7,
+                    paddingLeft: 18,
+                  }}>
+                    {reportHistory.map((action) => (
+                      <div
+                        key={action.id}
+                        style={{
+                          position: "relative",
+                          paddingBottom: 20,
+                        }}
+                      >
+                        <div style={{
+                          position: "absolute",
+                          left: -24,
+                          top: 4,
+                          width: 10,
+                          height: 10,
+                          borderRadius: "50%",
+                          background: "var(--accent, #285b45)",
+                        }} />
+
+                        <strong>
+                          {action.previousStatus === action.newStatus
+                            ? `Updated report: ${action.newStatus}`
+                            : `${action.previousStatus} → ${action.newStatus}`}
+                        </strong>
+
+                        <p style={{ margin: "5px 0" }}>
+                          {action.admin?.name || "Administrator"}
+                        </p>
+
+                        {action.adminNote && (
+                          <p className="muted" style={{
+                            whiteSpace: "pre-wrap",
+                            margin: "5px 0",
+                          }}>
+                            {action.adminNote}
+                          </p>
+                        )}
+
+                        <small className="muted">
+                          {formatDate(action.createdAt)}
+                        </small>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+            </>
+          )}
+        </div>
+      </div>
+    </section>
+  );
 }
 
 function AdminDashboard({ data, loading, error, onRefresh }) {
