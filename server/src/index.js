@@ -44,11 +44,24 @@ app.use(
   })
 );
 
+
+const allowedOrigins = [
+  'http://localhost:5173',
+  'https://reuse-campus.github.io'
+];
+
 app.use(
   cors({
-    origin: process.env.CLIENT_ORIGIN || 'http://localhost:5173'
+    origin: (origin, callback) => {
+      if (!origin || allowedOrigins.includes(origin)) {
+        return callback(null, true);
+      }
+
+      return callback(new Error('Not allowed by CORS'));
+    }
   })
 );
+
 
 app.use(express.json({ limit: '1mb' }));
 app.use(morgan('dev'));
