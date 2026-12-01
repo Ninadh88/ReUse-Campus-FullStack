@@ -12,8 +12,7 @@ import {
 } from "lucide-react";
 
 import "./styles.css";
-
-const API = import.meta.env.VITE_API_URL || "http://localhost:4000";
+const API = import.meta.env.VITE_API_URL || "https://reuse-campus-api.onrender.com";
 const categories = ["All items", "Books", "Electronics", "Stationery", "Hostel essentials"];
 const modes = ["All ways to reuse", "Sell", "Exchange", "Donate", "Borrow"];
 const modeToApi = (s) => ({Sell:"SELL",Exchange:"EXCHANGE",Donate:"DONATE",Borrow:"BORROW"})[s] || s;
@@ -679,7 +678,8 @@ const submitReport = async (data) => {
         ? [
             { name: "Admin Dashboard", icon: LayoutDashboard },
             { name: "User Management", icon: Users },
-            { name: "Admin Reports", icon: Flag }
+            { name: "Admin Reports", icon: Flag },
+            { name: "Listing Management", icon: Package }
           ]
         : [])
     ].map(({ name, icon: Icon }) => (
@@ -712,12 +712,14 @@ const submitReport = async (data) => {
   </nav>
 
   <div className="sidebar-bottom">
-    <div className="impact-card">
-      <div className="impact-icon"><Sparkles size={17}/></div>
-      <strong>Small actions.<br/>Big impact.</strong>
-      <p>Every reused item is one less item wasted.</p>
-      <div className="impact-leaves">✳ ✳ ✳</div>
-    </div>
+    {user?.role !== "ADMIN" && (
+      <div className="impact-card">
+        <div className="impact-icon"><Sparkles size={17}/></div>
+        <strong>Small actions.<br/>Big impact.</strong>
+        <p>Every reused item is one less item wasted.</p>
+        <div className="impact-leaves">✳ ✳ ✳</div>
+      </div>
+    )}
 
     {/* Updated profile row */}
     <div className="profile-row">
@@ -1139,6 +1141,9 @@ const submitReport = async (data) => {
             token={token}
             onNotify={notify}
           />
+        )}
+        {active === "Listing Management" && user?.role === "ADMIN" && (
+          <AdminListingManagement token={token} onNotify={notify}/>
         )}
         <footer className="footer"><span>© 2026 ReUse Campus</span><span>Made for a more thoughtful campus <Heart size={12} fill="currentColor"/></span></footer>
         </>
@@ -3174,6 +3179,8 @@ function Dashboard({items,requests,data}) {
 }
 
 
+
+
 function AdminUserManagement({ token, currentUser, onNotify }) {
   const [users, setUsers] = useState([]);
   const [pagination, setPagination] = useState({
@@ -3228,9 +3235,7 @@ function AdminUserManagement({ token, currentUser, onNotify }) {
   const openUserDetails = async (userId) => {
     try {
       setDetailLoading(true);
-
       const data = await api(`/api/admin/users/${userId}`, { token });
-
       setSelectedUser(data.user);
     } catch (err) {
       onNotify(err.message);
@@ -3339,36 +3344,83 @@ function AdminUserManagement({ token, currentUser, onNotify }) {
 
   const cardStyle = {
     background: "var(--panel, #fff)",
-    border: "1px solid var(--border, #e5e7eb)",
-    borderRadius: "14px",
+    border: "1px solid var(--border, #e8e8e2)",
+    borderRadius: "12px",
     padding: "14px",
+    minWidth: 0,
   };
 
   const buttonStyle = {
-    padding: "9px 13px",
-    borderRadius: "9px",
+    padding: "8px 12px",
+    borderRadius: "8px",
     border: "1px solid var(--border, #ddd)",
     background: "var(--panel, #fff)",
     color: "inherit",
     cursor: "pointer",
     fontSize: "13px",
     fontWeight: 600,
+    whiteSpace: "nowrap",
+  };
+
+  const primaryButtonStyle = {
+    ...buttonStyle,
+    background: "#315F46",
+    color: "#FFFFFF",
+    border: "1px solid #315F46",
+  };
+  const viewButtonStyle = {
+  ...buttonStyle,
+  background: "#E8F0E7",
+  color: "#315F46",
+  border: "1px solid #D5E4D5",
+};
+
+const dangerButtonStyle = {
+  ...buttonStyle,
+  background: "#FDECEC",
+  color: "#B42318",
+  border: "1px solid #F5D0D0",
+};
+
+  const inputStyle = {
+    width: "100%",
+    padding: "9px 12px",
+    borderRadius: "8px",
+    border: "1px solid var(--border, #ddd)",
+    background: "var(--bg, #fff)",
+    color: "inherit",
+    boxSizing: "border-box",
+    fontSize: "14px",
+    outline: "none",
+  };
+
+  const panelTitleStyle = {
+    margin: "0 0 12px",
+    fontSize: "16px",
+    fontWeight: 650,
   };
 
   return (
-    <section className="page-section">
+    <section
+      className="page-section"
+      style={{ fontSize: "14px" }}
+    >
+      {/* Page heading */}
       <div style={{
         display: "flex",
         justifyContent: "space-between",
         alignItems: "center",
-        gap: "12px",
+        gap: 12,
         flexWrap: "wrap",
-        marginBottom: "16px"
+        marginBottom: 22,
       }}>
         <div>
           <p className="eyebrow muted">ADMINISTRATION</p>
           <h2>User Management</h2>
-          <p className="muted">
+          <p className="muted" style={{
+            fontSize: "14px",
+            margin: 0,
+          }}>
             Manage registered users, roles and account access.
           </p>
         </div>
@@ -3378,66 +3430,70 @@ function AdminUserManagement({ token, currentUser, onNotify }) {
           onClick={loadUsers}
           disabled={loading}
         >
-          <RefreshCw size={14} style={{ marginRight: 6 }} />
+          <RefreshCw
+            size={14}
+            style={{ marginRight: 6, verticalAlign: "middle" }}
+          />
           Refresh
         </button>
       </div>
 
+      {/* Statistics */}
       <div style={{
         display: "grid",
         gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))",
-        gap: "12px",
-        marginBottom: "16px"
+        gap: 12,
+        marginBottom: 14,
       }}>
-        <div style={{
-          background: "var(--panel, #fff)",
-          border: "1px solid var(--border, #e5e7eb)",
-          borderRadius: "14px",
-          padding: "14px 18px",
-        }}>
-          <p className="muted" style={{ margin: "0 0 8px" }}>Total users</p>
-          <h2 style={{ margin: 0, fontSize: "26px" }}>{pagination.totalUsers}</h2>
-        </div>
-
-        <div style={{
-          background: "var(--panel, #fff)",
-          border: "1px solid var(--border, #e5e7eb)",
-          borderRadius: "14px",
-          padding: "14px 18px",
-        }}>
-          <p className="muted" style={{ margin: "0 0 8px" }}>Showing</p>
-          <h2 style={{ margin: 0, fontSize: "26px" }}>{users.length}</h2>
-        </div>
-
-        <div style={{
-          background: "var(--panel, #fff)",
-          border: "1px solid var(--border, #e5e7eb)",
-          borderRadius: "14px",
-          padding: "14px 18px",
-        }}>
-          <p className="muted" style={{ margin: "0 0 8px" }}>Page</p>
-          <h2 style={{ margin: 0, fontSize: "26px" }}>
-            {pagination.page} / {pagination.totalPages || 1}
-          </h2>
-        </div>
+        {[
+  ["Total users", pagination.totalUsers, "#E8F0E7"],
+  ["Showing", users.length, "#EDF2EA"],
+  ["Page", `${pagination.page} / ${pagination.totalPages || 1}`, "#F1F3E9"],
+].map(([label, value, background]) => (
+          <div key={label} style={{
+            ...cardStyle,
+            padding: "14px 16px",
+            background,
+          }}>
+            <p className="muted" style={{
+              fontSize: "12px",
+              margin: "0 0 7px",
+            }}>
+              {label}
+            </p>
+            <strong style={{
+              display: "block",
+              fontSize: "26px",
+              lineHeight: 1.2,
+              fontWeight: 650,
+              color: "#315F46",
+            }}>
+              {value}
+            </strong>
+          </div>
+        ))}
       </div>
 
+      {/* Search and filters */}
       <div style={{
         ...cardStyle,
-        padding: "12px",
+        padding: 10,
         display: "flex",
         flexWrap: "wrap",
-        gap: "12px",
-        marginBottom: "16px"
+        gap: 9,
+        marginBottom: 14,
       }}>
-        <div style={{ flex: "2 1 220px", position: "relative" }}>
+        <div style={{
+          flex: "2 1 220px",
+          position: "relative",
+        }}>
           <Search
-            size={17}
+            size={16}
             style={{
               position: "absolute",
-              left: 12,
-              top: 12,
-              opacity: 0.5
+              left: 11,
+              top: 11,
+              opacity: 0.5,
             }}
           />
           <input
@@ -3448,13 +3504,8 @@ function AdminUserManagement({ token, currentUser, onNotify }) {
             }}
             placeholder="Search by name or email..."
             style={{
-              width: "100%",
-              padding: "9px 12px 9px 38px",
-              borderRadius: "9px",
-              border: "1px solid var(--border, #ddd)",
-              background: "var(--bg, #fff)",
-              color: "inherit",
-              boxSizing: "border-box"
+              ...inputStyle,
+              paddingLeft: 34,
             }}
           />
         </div>
@@ -3465,7 +3516,7 @@ function AdminUserManagement({ token, currentUser, onNotify }) {
             setRoleFilter(e.target.value);
             setPagination((prev) => ({ ...prev, page: 1 }));
           }}
-          style={buttonStyle}
+          style={{ ...buttonStyle, minWidth: 110 }}
         >
           <option value="">All roles</option>
           <option value="STUDENT">Students</option>
@@ -3478,7 +3529,7 @@ function AdminUserManagement({ token, currentUser, onNotify }) {
             setStatusFilter(e.target.value);
             setPagination((prev) => ({ ...prev, page: 1 }));
           }}
-          style={buttonStyle}
+          style={{ ...buttonStyle, minWidth: 120 }}
         >
           <option value="">All statuses</option>
           <option value="ACTIVE">Active</option>
@@ -3487,22 +3538,24 @@ function AdminUserManagement({ token, currentUser, onNotify }) {
       </div>
 
       {error && (
-        <div style={{ ...cardStyle, marginBottom: 16 }}>
-          <p style={{ color: "#dc2626" }}>{error}</p>
+        <div style={{ ...cardStyle, marginBottom: 14 }}>
+          <p style={{ color: "#dc2626", marginTop: 0 }}>{error}</p>
           <button style={buttonStyle} onClick={loadUsers}>
             Try again
           </button>
         </div>
       )}
 
+      {/* User list and details */}
       <div style={{
         display: "grid",
-        gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))",
-        gap: "14px",
-        alignItems: "start"
+        gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))",
+        gap: 14,
+        alignItems: "start",
       }}>
+        {/* Registered users */}
         <div style={cardStyle}>
-          <h3 style={{ marginTop: 0 }}>Registered users</h3>
+          <h3 style={panelTitleStyle}>Registered users</h3>
 
           {loading ? (
             <p className="muted">Loading users...</p>
@@ -3514,22 +3567,29 @@ function AdminUserManagement({ token, currentUser, onNotify }) {
                 <div
                   key={person.id}
                   style={{
-                    padding: "10px 0",
+                    padding: "10px 8px",
                     borderBottom: "1px solid var(--border, #eee)",
+                    borderLeft: person.id === selectedUser?.id
+                      ? "3px solid #315F46"
+                      : "3px solid transparent",
+                    background: person.id === selectedUser?.id
+                      ? "#F3F0E7"
+                      : "transparent",
+                    borderRadius: "7px",
                     display: "flex",
                     alignItems: "center",
-                    gap: "11px"
+                    gap: 10,
                   }}
                 >
                   <div style={{
-                    width: 36,
-                    height: 36,
+                    width: 34,
+                    height: 34,
                     borderRadius: "50%",
                     background: "var(--surface, #eee)",
                     display: "grid",
                     placeItems: "center",
                     flexShrink: 0,
-                    overflow: "hidden"
+                    overflow: "hidden",
                   }}>
                     {person.avatarUrl ? (
                       <img
@@ -3538,34 +3598,45 @@ function AdminUserManagement({ token, currentUser, onNotify }) {
                         style={{
                           width: "100%",
                           height: "100%",
-                          objectFit: "cover"
+                          objectFit: "cover",
                         }}
                       />
                     ) : (
-                      <UserRound size={19} />
+                      <UserRound size={18} />
                     )}
                   </div>
 
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <strong style={{
                       display: "block",
+                      fontSize: "14px",
+                      fontWeight: 650,
                       overflow: "hidden",
-                      textOverflow: "ellipsis"
+                      textOverflow: "ellipsis",
+                      whiteSpace: "nowrap",
                     }}>
                       {person.name}
                     </strong>
-                    <small className="muted">{person.email}</small>
+
+                    <small className="muted" style={{
+                      fontSize: "12px",
+                    }}>
+                      {person.email}
+                    </small>
 
                     <div style={{
                       display: "flex",
                       gap: 6,
                       flexWrap: "wrap",
-                      marginTop: 5
+                      marginTop: 4,
                     }}>
-                      <small>{person.role}</small>
-                      <small>·</small>
+                      <small style={{ fontSize: "12px" }}>
+                        {person.role}
+                      </small>
+                      <small style={{ fontSize: "12px" }}>·</small>
                       <small style={{
-                        color: person.isSuspended ? "#dc2626" : "#16a34a"
+                        fontSize: "12px",
+                        color: person.isSuspended ? "#dc2626" : "#16a34a",
                       }}>
                         {person.isSuspended ? "Suspended" : "Active"}
                       </small>
@@ -3573,7 +3644,7 @@ function AdminUserManagement({ token, currentUser, onNotify }) {
                   </div>
 
                   <button
-                    style={buttonStyle}
+                    style={viewButtonStyle}
                     onClick={() => openUserDetails(person.id)}
                   >
                     View
@@ -3583,12 +3654,13 @@ function AdminUserManagement({ token, currentUser, onNotify }) {
             </div>
           )}
 
+          {/* Pagination */}
           <div style={{
             display: "flex",
             justifyContent: "space-between",
             alignItems: "center",
-            marginTop: 16,
-            gap: 10
+            marginTop: 14,
+            gap: 10,
           }}>
             <button
               style={buttonStyle}
@@ -3596,14 +3668,14 @@ function AdminUserManagement({ token, currentUser, onNotify }) {
               onClick={() =>
                 setPagination((prev) => ({
                   ...prev,
-                  page: prev.page - 1
+                  page: prev.page - 1,
                 }))
               }
             >
               Previous
             </button>
 
-            <small className="muted">
+            <small className="muted" style={{ fontSize: "12px" }}>
               Page {pagination.page} of {pagination.totalPages || 1}
             </small>
 
@@ -3615,7 +3687,7 @@ function AdminUserManagement({ token, currentUser, onNotify }) {
               onClick={() =>
                 setPagination((prev) => ({
                   ...prev,
-                  page: prev.page + 1
+                  page: prev.page + 1,
                 }))
               }
             >
@@ -3624,94 +3696,137 @@ function AdminUserManagement({ token, currentUser, onNotify }) {
           </div>
         </div>
 
-        <div style={cardStyle}>
-          <h3 style={{ marginTop: 0 }}>User details</h3>
+        {/* User details */}
+        <div style={{ ...cardStyle, position: "relative" }}>
+          <button
+            onClick={() => setSelectedUser(null)}
+            title="Close user details"
+            aria-label="Close user details"
+            style={{
+              position: "absolute",
+              top: 12,
+              right: 12,
+              width: 30,
+              height: 30,
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              borderRadius: "8px",
+              border: "1px solid #D5E4D5",
+              background: "#F4F6F1",
+              color: "#315F46",
+              cursor: "pointer",
+              fontSize: "21px",
+              lineHeight: 1,
+            }}
+          >
+            ×
+          </button>
+
+          <h3 style={panelTitleStyle}>User details</h3>
 
           {detailLoading ? (
             <p className="muted">Loading user details...</p>
           ) : !selectedUser ? (
-            <div style={{ padding: "25px 0", textAlign: "center" }}>
-              <Users size={30} style={{ opacity: 0.4 }} />
-              <p className="muted">
+            <div style={{
+              padding: "35px 10px",
+              textAlign: "center",
+            }}>
+              <Users size={28} style={{ opacity: 0.4 }} />
+              <p className="muted" style={{
+                fontSize: "13px",
+                marginBottom: 0,
+              }}>
                 Select a user to view their profile and manage their account.
               </p>
             </div>
           ) : (
             <>
-              <div style={{ marginBottom: 18 }}>
-                <h2 style={{ marginBottom: 5 }}>
+              <div style={{ marginBottom: 16 }}>
+                <h2 style={{
+                  fontSize: "21px",
+                  margin: "0 0 4px",
+                  fontWeight: 650,
+                  color: "#315F46",
+                }}>
                   {selectedUser.name}
                 </h2>
-                <p className="muted">{selectedUser.email}</p>
+                <p className="muted" style={{
+                  fontSize: "13px",
+                  margin: 0,
+                }}>
+                  {selectedUser.email}
+                </p>
               </div>
 
               <div style={{
                 display: "grid",
                 gridTemplateColumns: "1fr 1fr",
-                gap: 12,
-                marginBottom: 18
+                gap: "10px 14px",
+                marginBottom: 16,
               }}>
-                <div>
-                  <small className="muted">Role</small>
-                  <p><strong>{selectedUser.role}</strong></p>
-                </div>
-
-                <div>
-                  <small className="muted">Account status</small>
-                  <p>
-                    <strong>
-                      {selectedUser.isSuspended ? "Suspended" : "Active"}
-                    </strong>
-                  </p>
-                </div>
-
-                <div>
-                  <small className="muted">Department</small>
-                  <p>{selectedUser.department || "—"}</p>
-                </div>
-
-                <div>
-                  <small className="muted">Study year</small>
-                  <p>{selectedUser.studyYear || "—"}</p>
-                </div>
-
-                <div>
-                  <small className="muted">Phone</small>
-                  <p>{selectedUser.phone || "—"}</p>
-                </div>
-
-                <div>
-                  <small className="muted">Joined</small>
-                  <p>{formatDate(selectedUser.createdAt)}</p>
-                </div>
+                {[
+                  ["Role", selectedUser.role],
+                  ["Account status", selectedUser.isSuspended ? "Suspended" : "Active"],
+                  ["Department", selectedUser.department || "—"],
+                  ["Study year", selectedUser.studyYear || "—"],
+                  ["Phone", selectedUser.phone || "—"],
+                  ["Joined", formatDate(selectedUser.createdAt)],
+                ].map(([label, value]) => (
+                  <div key={label}>
+                    <small className="muted" style={{
+                      fontSize: "12px",
+                    }}>
+                      {label}
+                    </small>
+                    <p style={{
+                      margin: "4px 0 0",
+                      fontSize: "13px",
+                      fontWeight: 550,
+                    }}>
+                      {value}
+                    </p>
+                  </div>
+                ))}
               </div>
 
               {selectedUser.isSuspended && (
                 <div style={{
-                  padding: 12,
+                  padding: 11,
                   borderRadius: 9,
                   background: "rgba(220,38,38,0.08)",
-                  marginBottom: 16
+                  marginBottom: 14,
                 }}>
-                  <strong style={{ color: "#dc2626" }}>
+                  <strong style={{
+                    color: "#dc2626",
+                    fontSize: "13px",
+                  }}>
                     Suspension information
                   </strong>
-                  <p style={{ marginBottom: 5 }}>
+                  <p style={{
+                    margin: "6px 0",
+                    fontSize: "13px",
+                  }}>
                     Reason: {selectedUser.suspensionReason || "Not specified"}
                   </p>
-                  <small className="muted">
+                  <small className="muted" style={{ fontSize: "12px" }}>
                     Suspended on: {formatDate(selectedUser.suspendedAt)}
                   </small>
                 </div>
               )}
 
-              <h4>Activity statistics</h4>
+              <h4 style={{
+                fontSize: "14px",
+                margin: "0 0 10px",
+              }}>
+                Activity statistics
+              </h4>
 
               <div style={{
                 display: "grid",
-                gridTemplateColumns: "1fr 1fr",
-                gap: 10,
-                marginBottom: 20
+                gridTemplateColumns: "repeat(auto-fit, minmax(100px, 1fr))",
+                gap: 8,
+                marginBottom: 17,
               }}>
                 {[
                   ["Listings", selectedUser._count?.items],
@@ -3725,28 +3840,41 @@ function AdminUserManagement({ token, currentUser, onNotify }) {
                   <div
                     key={label}
                     style={{
-                      padding: 9,
-                      borderRadius: 9,
-                      background: "var(--surface, #f5f5f5)"
+                      padding: "9px 10px",
+                      borderRadius: 8,
+                      background: "#E8F0E7",
                     }}
                   >
-                    <small className="muted">{label}</small>
-                    <h3 style={{ margin: "5px 0 0" }}>
+                    <small className="muted" style={{
+                      fontSize: "11px",
+                    }}>
+                      {label}
+                    </small>
+                    <strong style={{
+                      display: "block",
+                      fontSize: "21px",
+                      marginTop: 4,
+                    }}>
                       {value ?? 0}
-                    </h3>
+                    </strong>
                   </div>
                 ))}
               </div>
 
-              <h4>Account actions</h4>
+              <h4 style={{
+                fontSize: "14px",
+                margin: "0 0 10px",
+              }}>
+                Account actions
+              </h4>
 
               <div style={{
                 display: "flex",
                 flexWrap: "wrap",
-                gap: 9
+                gap: 8,
               }}>
                 <button
-                  style={buttonStyle}
+                  style={dangerButtonStyle}
                   disabled={actionLoading}
                   onClick={() => handleSuspension(selectedUser)}
                 >
@@ -3756,7 +3884,7 @@ function AdminUserManagement({ token, currentUser, onNotify }) {
                 </button>
 
                 <button
-                  style={buttonStyle}
+                  style={primaryButtonStyle}
                   disabled={
                     actionLoading ||
                     selectedUser.id === currentUser.id
@@ -3775,6 +3903,8 @@ function AdminUserManagement({ token, currentUser, onNotify }) {
     </section>
   );
 }
+
+
 
 
 function AdminReports({ token, onNotify }) {
@@ -4049,7 +4179,14 @@ function AdminReports({ token, onNotify }) {
       }}>
         <div>
           <p className="eyebrow muted">ADMINISTRATION</p>
-          <h2>Report Management</h2>
+          <h2 style={{
+            fontSize: "26px",
+            fontWeight: 650,
+            letterSpacing: "-0.5px",
+            margin: "8px 0 5px",
+          }}>
+            Report Management
+          </h2>
           <p className="muted">
             Review reports submitted by campus members.
           </p>
@@ -4095,6 +4232,7 @@ function AdminReports({ token, onNotify }) {
             style={{
               ...cardStyle,
               padding: "14px 18px",
+              background: "#E8F0E7",
               textAlign: "left",
               cursor: "pointer",
               borderColor:
@@ -4193,8 +4331,10 @@ function AdminReports({ token, onNotify }) {
         gap: 14,
         alignItems: "start",
       }}>
-        <div style={cardStyle}>
-          <h3 style={{ marginTop: 0 }}>Submitted reports</h3>
+        <div style={{ ...cardStyle, fontSize: 14 }}>
+          <h3 style={{ marginTop: 0, marginBottom: 12, fontSize: 17 }}>
+            Submitted reports
+          </h3>
 
           {loading ? (
             <p className="muted">Loading reports...</p>
@@ -4207,8 +4347,19 @@ function AdminReports({ token, onNotify }) {
               <div
                 key={report.id}
                 style={{
-                  padding: "10px 0",
+                  padding: "10px 10px",
                   borderBottom: "1px solid var(--border, #eee)",
+                  borderLeft:
+                    selectedReport?.id === report.id
+                      ? "3px solid #315F46"
+                      : "3px solid transparent",
+                  background:
+                    selectedReport?.id === report.id
+                      ? "#E8F0E7"
+                      : "transparent",
+                  borderRadius: 8,
+                  marginBottom: 4,
+                  transition: "background 0.2s ease",
                 }}
               >
                 <div style={{
@@ -4308,8 +4459,36 @@ function AdminReports({ token, onNotify }) {
         </div>
 
         {/* Selected report details */}
-        <div style={cardStyle}>
-          <h3 style={{ marginTop: 0 }}>Report details</h3>
+        <div style={{ ...cardStyle, fontSize: 14, position: "relative" }}>
+          {selectedReport && (
+          <button
+            onClick={() => setSelectedReport(null)}
+            title="Close report details"
+            aria-label="Close report details"
+            style={{
+              position: "absolute",
+              top: 12,
+              right: 12,
+              width: 30,
+              height: 30,
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              borderRadius: "8px",
+              border: "1px solid #D5E4D5",
+              background: "#F4F6F1",
+              color: "#315F46",
+              cursor: "pointer",
+              fontSize: "21px",
+              lineHeight: 1,
+            }}
+          >
+            ×
+          </button>
+        )}
+          <h3 style={{ marginTop: 0, marginBottom: 14, fontSize: 17 }}>
+            Report details
+          </h3>
 
           {detailLoading ? (
             <p className="muted">Loading report details...</p>
@@ -4325,32 +4504,57 @@ function AdminReports({ token, onNotify }) {
             </div>
           ) : (
             <>
-              <div style={{ marginBottom: 16 }}>
-                <small className="muted">Report ID</small>
-                <p style={{ overflowWrap: "anywhere" }}>
-                  {selectedReport.id}
-                </p>
+              <div style={{ marginBottom: 14, fontSize: 14 }}>
+                <div style={{ marginBottom: 11 }}>
+                  <small className="muted" style={{ fontSize: 12 }}>
+                    Report ID
+                  </small>
+                  <p style={{
+                    margin: "3px 0 0",
+                    fontSize: 14,
+                    overflowWrap: "anywhere",
+                  }}>
+                    {selectedReport.id}
+                  </p>
+                </div>
 
-                <small className="muted">Submitted</small>
-                <p>{formatDate(selectedReport.createdAt)}</p>
+                <div style={{ marginBottom: 11 }}>
+                  <small className="muted" style={{ fontSize: 12 }}>
+                    Submitted
+                  </small>
+                  <p style={{ margin: "3px 0 0", fontSize: 14 }}>
+                    {formatDate(selectedReport.createdAt)}
+                  </p>
+                </div>
 
-                <small className="muted">Report reason</small>
-                <p>
-                  <strong>
+                <div style={{ marginBottom: 11 }}>
+                  <small className="muted" style={{ fontSize: 12 }}>
+                    Report reason
+                  </small>
+                  <p style={{ margin: "3px 0 0", fontSize: 14, fontWeight: 600 }}>
                     {selectedReport.reason.replaceAll("_", " ")}
-                  </strong>
-                </p>
+                  </p>
+                </div>
 
-                <small className="muted">Description</small>
-                <p style={{ whiteSpace: "pre-wrap" }}>
-                  {selectedReport.description || "No description provided."}
-                </p>
+                <div>
+                  <small className="muted" style={{ fontSize: 12 }}>
+                    Description
+                  </small>
+                  <p style={{
+                    margin: "3px 0 0",
+                    fontSize: 14,
+                    lineHeight: 1.5,
+                    whiteSpace: "pre-wrap",
+                  }}>
+                    {selectedReport.description || "No description provided."}
+                  </p>
+                </div>
               </div>
 
               <div style={{
                 padding: 13,
                 borderRadius: 10,
-                background: "var(--surface, #f5f5f5)",
+                background: "#F1F5EF",
                 marginBottom: 16,
               }}>
                 <h4 style={{ marginTop: 0 }}>Reporter</h4>
@@ -4366,7 +4570,7 @@ function AdminReports({ token, onNotify }) {
                 <div style={{
                   padding: 13,
                   borderRadius: 10,
-                  background: "var(--surface, #f5f5f5)",
+                  background: "#F1F5EF",
                   marginBottom: 16,
                 }}>
                   <h4 style={{ marginTop: 0 }}>Reported listing</h4>
@@ -4517,9 +4721,12 @@ function AdminReports({ token, onNotify }) {
                   ...buttonStyle,
                   width: "100%",
                   marginTop: 14,
-                  background: "var(--accent, #285b45)",
-                  color: "#fff",
-                  border: "none",
+                  background: "#315F46",
+                  color: "#FFFFFF",
+                  border: "1px solid #315F46",
+                  borderRadius: "9px",
+                  fontSize: "13px",
+                  fontWeight: 600,
                   opacity: saving ? 0.6 : 1,
                 }}
               >
@@ -4596,8 +4803,812 @@ function AdminReports({ token, onNotify }) {
   );
 }
 
+
+function AdminListingManagement({ token, onNotify }) {
+  const [items, setItems] = useState([]);
+  const [selectedItem, setSelectedItem] = useState(null);
+  const [pagination, setPagination] = useState({
+    page: 1,
+    limit: 10,
+    total: 0,
+    totalPages: 0
+  });
+
+  const [search, setSearch] = useState("");
+  const [category, setCategory] = useState("");
+  const [statusFilter, setStatusFilter] = useState("");
+  const [moderationFilter, setModerationFilter] = useState("");
+
+  const [counts, setCounts] = useState({
+    total: 0,
+    active: 0,
+    removed: 0
+  });
+
+  const [loading, setLoading] = useState(true);
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+
+  const [removalReason, setRemovalReason] = useState("");
+
+  const cardStyle = {
+    background: "var(--panel, #fff)",
+    border: "1px solid var(--border, #e5e7eb)",
+    borderRadius: 14,
+    padding: 14
+  };
+
+  const buttonStyle = {
+    padding: "9px 13px",
+    borderRadius: 9,
+    border: "1px solid var(--border, #ddd)",
+    background: "var(--panel, #fff)",
+    color: "inherit",
+    cursor: "pointer",
+    fontSize: 13,
+    fontWeight: 600
+  };
+
+  const inputStyle = {
+    width: "100%",
+    padding: 9,
+    borderRadius: 9,
+    border: "1px solid var(--border, #ddd)",
+    background: "var(--bg, #fff)",
+    color: "inherit",
+    boxSizing: "border-box"
+  };
+
+  const formatDate = (date) => {
+    if (!date) return "—";
+
+    return new Date(date).toLocaleString("en-IN", {
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit"
+    });
+  };
+
+  const loadItems = async () => {
+    try {
+      setLoading(true);
+      setError("");
+
+      const params = new URLSearchParams({
+        page: String(pagination.page),
+        limit: "10"
+      });
+
+      if (search.trim()) params.set("q", search.trim());
+      if (category.trim()) params.set("category", category.trim());
+      if (statusFilter) params.set("status", statusFilter);
+      if (moderationFilter) params.set("moderation", moderationFilter);
+
+      const data = await api(
+        `/api/admin/items?${params.toString()}`,
+        { token }
+      );
+
+      setItems(data.items || []);
+      setPagination(data.pagination);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const loadCounts = async () => {
+    try {
+      const [all, active, removed] = await Promise.all([
+        api("/api/admin/items?limit=1", { token }),
+        api("/api/admin/items?moderation=active&limit=1", { token }),
+        api("/api/admin/items?moderation=removed&limit=1", { token })
+      ]);
+
+      setCounts({
+        total: all.pagination.total,
+        active: active.pagination.total,
+        removed: removed.pagination.total
+      });
+    } catch (err) {
+      console.error("Could not load listing counts:", err);
+    }
+  };
+
+  useEffect(() => {
+    loadItems();
+  }, [
+    pagination.page,
+    search,
+    category,
+    statusFilter,
+    moderationFilter
+  ]);
+
+  useEffect(() => {
+    loadCounts();
+  }, []);
+
+  const openItem = async (itemId) => {
+    try {
+      setDetailLoading(true);
+      setRemovalReason("");
+
+      const data = await api(
+        `/api/admin/items/${itemId}`,
+        { token }
+      );
+
+      setSelectedItem(data.item);
+    } catch (err) {
+      onNotify(err.message);
+    } finally {
+      setDetailLoading(false);
+    }
+  };
+
+  const moderateItem = async (action) => {
+    if (!selectedItem) return;
+
+    if (action === "REMOVED" && !removalReason.trim()) {
+      onNotify("Please provide a reason for removing this listing.");
+      return;
+    }
+
+    const confirmation = action === "REMOVED"
+      ? `Are you sure you want to remove "${selectedItem.title}"?`
+      : `Are you sure you want to restore "${selectedItem.title}"?`;
+
+    if (!window.confirm(confirmation)) return;
+
+    try {
+      setSaving(true);
+
+      const data = await api(
+        `/api/admin/items/${selectedItem.id}/removal`,
+        {
+          method: "PATCH",
+          token,
+          body: JSON.stringify({
+            action,
+            reason: removalReason.trim()
+          })
+        }
+      );
+
+      onNotify(data.message);
+
+      setRemovalReason("");
+
+      // Reload listing details and moderation history.
+      await openItem(selectedItem.id);
+
+      // Refresh the listing table and summary counts.
+      await loadItems();
+      await loadCounts();
+    } catch (err) {
+      onNotify(err.message);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const statusColor = (status) => {
+    const colors = {
+      AVAILABLE: "#16a34a",
+      RESERVED: "#d97706",
+      COMPLETED: "#6b7280"
+    };
+
+    return colors[status] || "inherit";
+  };
+
+  return (
+    <section className="page-section">
+      {/* Page heading */}
+      <div style={{
+        display: "flex",
+        justifyContent: "space-between",
+        alignItems: "center",
+        flexWrap: "wrap",
+        gap: 12,
+        marginBottom: 16
+      }}>
+        <div>
+          <p className="eyebrow muted">ADMINISTRATION</p>
+          <h2>Listing Management</h2>
+          <p className="muted">
+            Review, investigate and moderate campus listings.
+          </p>
+        </div>
+
+        <button
+          style={buttonStyle}
+          onClick={() => {
+            loadItems();
+            loadCounts();
+            if (selectedItem) openItem(selectedItem.id);
+          }}
+          disabled={loading}
+        >
+          <RefreshCw size={14} style={{ marginRight: 6 }} />
+          Refresh
+        </button>
+      </div>
+
+      {/* Listing statistics */}
+      <div style={{
+        display: "grid",
+        gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))",
+        gap: 12,
+        marginBottom: 16
+      }}>
+        {[
+          ["Total listings", counts.total, "inherit"],
+          ["Active listings", counts.active, "#16a34a"],
+          ["Removed listings", counts.removed, "#dc2626"]
+        ].map(([label, count, color]) => (
+          <div key={label} style={{
+            ...cardStyle,
+            padding: "14px 18px"
+          }}>
+            <p className="muted" style={{ margin: 0 }}>
+              {label}
+            </p>
+            <h2 style={{
+              margin: "6px 0 0",
+              fontSize: 26,
+              color
+            }}>
+              {count}
+            </h2>
+          </div>
+        ))}
+      </div>
+
+      {/* Search and filters */}
+      <div style={{
+        ...cardStyle,
+        display: "flex",
+        flexWrap: "wrap",
+        gap: 12,
+        marginBottom: 16,
+        padding: 12
+      }}>
+        <div style={{ flex: "2 1 200px" }}>
+          <input
+            value={search}
+            onChange={(e) => {
+              setSearch(e.target.value);
+              setPagination(prev => ({ ...prev, page: 1 }));
+            }}
+            placeholder="Search title, description or seller..."
+            style={inputStyle}
+          />
+        </div>
+
+        <div style={{ flex: "1 1 130px" }}>
+          <input
+            value={category}
+            onChange={(e) => {
+              setCategory(e.target.value);
+              setPagination(prev => ({ ...prev, page: 1 }));
+            }}
+            placeholder="Category..."
+            style={inputStyle}
+          />
+        </div>
+
+        <select
+          value={statusFilter}
+          onChange={(e) => {
+            setStatusFilter(e.target.value);
+            setPagination(prev => ({ ...prev, page: 1 }));
+          }}
+          style={buttonStyle}
+        >
+          <option value="">All listing statuses</option>
+          <option value="AVAILABLE">Available</option>
+          <option value="RESERVED">Reserved</option>
+          <option value="COMPLETED">Completed</option>
+        </select>
+
+        <select
+          value={moderationFilter}
+          onChange={(e) => {
+            setModerationFilter(e.target.value);
+            setPagination(prev => ({ ...prev, page: 1 }));
+          }}
+          style={buttonStyle}
+        >
+          <option value="">All moderation states</option>
+          <option value="active">Active</option>
+          <option value="removed">Removed</option>
+        </select>
+      </div>
+
+      {error && (
+        <div style={{
+          ...cardStyle,
+          marginBottom: 16,
+          color: "#dc2626"
+        }}>
+          {error}
+          <button
+            style={{ ...buttonStyle, marginLeft: 12 }}
+            onClick={loadItems}
+          >
+            Retry
+          </button>
+        </div>
+      )}
+
+      {/* Listing table and details */}
+      <div style={{
+        display: "grid",
+        gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))",
+        gap: 14,
+        alignItems: "start"
+      }}>
+        {/* Listing list */}
+        <div style={cardStyle}>
+          <h3 style={{ marginTop: 0 }}>All listings</h3>
+
+          {loading ? (
+            <p className="muted">Loading listings...</p>
+          ) : items.length === 0 ? (
+            <p className="muted">No listings found.</p>
+          ) : (
+            items.map(item => (
+              <div
+                key={item.id}
+                style={{
+                  padding: "12px 0",
+                  borderBottom: "1px solid var(--border, #eee)"
+                }}
+              >
+                <div style={{
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "flex-start",
+                  gap: 10
+                }}>
+                  <div style={{ minWidth: 0 }}>
+                    <strong>{item.title}</strong>
+                    <p className="muted" style={{
+                      margin: "5px 0",
+                      fontSize: 13
+                    }}>
+                      {item.owner?.name || "Unknown seller"}
+                    </p>
+                    <small className="muted">
+                      {item.category} · {item.mode} · ₹{item.price}
+                    </small>
+                  </div>
+
+                  <span style={{
+                    fontSize: 11,
+                    fontWeight: 700,
+                    color: item.isRemoved ? "#dc2626" : "#16a34a",
+                    whiteSpace: "nowrap"
+                  }}>
+                    {item.isRemoved ? "REMOVED" : "ACTIVE"}
+                  </span>
+                </div>
+
+                <div style={{
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  marginTop: 10,
+                  gap: 8
+                }}>
+                  <small style={{
+                    color: statusColor(item.status),
+                    fontWeight: 600
+                  }}>
+                    {item.status}
+                  </small>
+
+                  <button
+                    style={buttonStyle}
+                    onClick={() => openItem(item.id)}
+                  >
+                    View details
+                  </button>
+                </div>
+              </div>
+            ))
+          )}
+
+          {/* Pagination */}
+          <div style={{
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "center",
+            gap: 8,
+            marginTop: 16
+          }}>
+            <button
+              style={buttonStyle}
+              disabled={pagination.page <= 1 || loading}
+              onClick={() => setPagination(prev => ({
+                ...prev,
+                page: prev.page - 1
+              }))}
+            >
+              Previous
+            </button>
+
+            <small className="muted">
+              Page {pagination.page} of {pagination.totalPages || 1}
+            </small>
+
+            <button
+              style={buttonStyle}
+              disabled={
+                pagination.page >= pagination.totalPages || loading
+              }
+              onClick={() => setPagination(prev => ({
+                ...prev,
+                page: prev.page + 1
+              }))}
+            >
+              Next
+            </button>
+          </div>
+
+          <small className="muted">
+            {pagination.total} total listings
+          </small>
+        </div>
+
+        {/* Listing details */}
+        <div style={cardStyle}>
+          <h3 style={{ marginTop: 0 }}>Listing details</h3>
+
+          {detailLoading ? (
+            <p className="muted">Loading listing details...</p>
+          ) : !selectedItem ? (
+            <div style={{
+              textAlign: "center",
+              padding: "30px 10px"
+            }}>
+              <Package size={32} style={{ opacity: 0.4 }} />
+              <p className="muted">
+                Select a listing to inspect and manage it.
+              </p>
+            </div>
+          ) : (
+            <>
+              <div style={{ marginBottom: 16 }}>
+                <small className="muted">Listing ID</small>
+                <p style={{ overflowWrap: "anywhere" }}>
+                  {selectedItem.id}
+                </p>
+
+                <small className="muted">Created</small>
+                <p>{formatDate(selectedItem.createdAt)}</p>
+
+                <small className="muted">Title</small>
+                <h3 style={{ margin: "5px 0" }}>
+                  {selectedItem.title}
+                </h3>
+
+                <p style={{ whiteSpace: "pre-wrap" }}>
+                  {selectedItem.description}
+                </p>
+
+                <small className="muted">
+                  {selectedItem.category} · {selectedItem.mode} ·{" "}
+                  {selectedItem.condition}
+                </small>
+
+                <p>
+                  Price: ₹{selectedItem.price}
+                </p>
+
+                <p>
+                  Status:{" "}
+                  <strong style={{
+                    color: statusColor(selectedItem.status)
+                  }}>
+                    {selectedItem.status}
+                  </strong>
+                </p>
+
+                <p>
+                  Location: {selectedItem.location || "Not provided"}
+                </p>
+              </div>
+
+              {/* Listing images */}
+              <div style={{
+                padding: 13,
+                borderRadius: 10,
+                background: "var(--surface, #f5f5f5)",
+                marginBottom: 16
+              }}>
+                <h4 style={{ marginTop: 0 }}>Listing images</h4>
+
+                {(
+                  selectedItem.imageUrls?.length
+                    ? selectedItem.imageUrls
+                    : selectedItem.imageUrl
+                      ? [selectedItem.imageUrl]
+                      : []
+                ).length > 0 ? (
+                  <div style={{
+                    display: "grid",
+                    gridTemplateColumns: "repeat(auto-fit, minmax(100px, 1fr))",
+                    gap: 8
+                  }}>
+                    {(
+                      selectedItem.imageUrls?.length
+                        ? selectedItem.imageUrls
+                        : [selectedItem.imageUrl]
+                    ).map((url, index) => (
+                      <img
+                        key={index}
+                        src={url}
+                        alt={selectedItem.title}
+                        style={{
+                          width: "100%",
+                          height: 120,
+                          objectFit: "cover",
+                          borderRadius: 9
+                        }}
+                      />
+                    ))}
+                  </div>
+                ) : (
+                  <p className="muted">No images uploaded.</p>
+                )}
+              </div>
+
+              {/* Seller information */}
+              <div style={{
+                padding: 13,
+                borderRadius: 10,
+                background: "var(--surface, #f5f5f5)",
+                marginBottom: 16
+              }}>
+                <h4 style={{ marginTop: 0 }}>Seller information</h4>
+                <p>{selectedItem.owner?.name || "Unavailable"}</p>
+                <small className="muted">
+                  {selectedItem.owner?.email || "—"}
+                </small>
+                <p style={{ marginBottom: 4 }}>
+                  Phone: {selectedItem.owner?.phone || "Not provided"}
+                </p>
+                <small className="muted">
+                  {selectedItem.owner?.department || ""}
+                  {selectedItem.owner?.studyYear
+                    ? ` · Year ${selectedItem.owner.studyYear}`
+                    : ""}
+                </small>
+              </div>
+
+              {/* Activity statistics */}
+              <div style={{
+                display: "grid",
+                gridTemplateColumns: "repeat(3, 1fr)",
+                gap: 8,
+                marginBottom: 18
+              }}>
+                {[
+                  ["Requests", selectedItem._count?.requests ?? 0],
+                  ["Favorites", selectedItem._count?.favorites ?? 0],
+                  ["Reports", selectedItem._count?.reports ?? 0]
+                ].map(([label, count]) => (
+                  <div key={label} style={{
+                    padding: 10,
+                    borderRadius: 9,
+                    background: "var(--surface, #f5f5f5)"
+                  }}>
+                    <strong>{count}</strong>
+                    <small className="muted" style={{
+                      display: "block",
+                      marginTop: 4
+                    }}>
+                      {label}
+                    </small>
+                  </div>
+                ))}
+              </div>
+
+              {/* Moderation status */}
+              <div style={{ marginBottom: 18 }}>
+                <h4>Moderation status</h4>
+
+                <p style={{
+                  fontWeight: 700,
+                  color: selectedItem.isRemoved ? "#dc2626" : "#16a34a"
+                }}>
+                  {selectedItem.isRemoved
+                    ? "Removed from marketplace"
+                    : "Active on marketplace"}
+                </p>
+
+                {selectedItem.isRemoved && (
+                  <>
+                    <small className="muted">Removal reason</small>
+                    <p>{selectedItem.removalReason || "No reason recorded."}</p>
+
+                    <small className="muted">Removed on</small>
+                    <p>{formatDate(selectedItem.removedAt)}</p>
+                  </>
+                )}
+              </div>
+
+              {/* Remove or restore */}
+              <div style={{
+                padding: 13,
+                borderRadius: 10,
+                background: "var(--surface, #f5f5f5)",
+                marginBottom: 20
+              }}>
+                <h4 style={{ marginTop: 0 }}>
+                  {selectedItem.isRemoved
+                    ? "Restore listing"
+                    : "Remove listing"}
+                </h4>
+
+                {!selectedItem.isRemoved ? (
+                  <>
+                    <label style={{
+                      display: "block",
+                      marginBottom: 7,
+                      fontSize: 13,
+                      fontWeight: 600
+                    }}>
+                      Reason for removal
+                    </label>
+
+                    <textarea
+                      value={removalReason}
+                      onChange={(e) => setRemovalReason(e.target.value)}
+                      maxLength={500}
+                      rows={3}
+                      placeholder="Explain why this listing should be removed..."
+                      style={{
+                        ...inputStyle,
+                        resize: "vertical"
+                      }}
+                    />
+
+                    <small className="muted">
+                      {removalReason.length}/500 characters
+                    </small>
+
+                    <button
+                      onClick={() => moderateItem("REMOVED")}
+                      disabled={saving || !removalReason.trim()}
+                      style={{
+                        ...buttonStyle,
+                        width: "100%",
+                        marginTop: 12,
+                        background: "#dc2626",
+                        color: "#fff",
+                        border: "none",
+                        opacity: saving ? 0.6 : 1
+                      }}
+                    >
+                      {saving ? "Processing..." : "Remove listing"}
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <p className="muted">
+                      This listing is currently hidden from the marketplace.
+                      You can restore it to make it visible again.
+                    </p>
+
+                    <button
+                      onClick={() => moderateItem("RESTORED")}
+                      disabled={saving}
+                      style={{
+                        ...buttonStyle,
+                        width: "100%",
+                        marginTop: 10,
+                        background: "var(--accent, #285b45)",
+                        color: "#fff",
+                        border: "none",
+                        opacity: saving ? 0.6 : 1
+                      }}
+                    >
+                      {saving ? "Processing..." : "Restore listing"}
+                    </button>
+                  </>
+                )}
+              </div>
+
+              {/* Moderation history */}
+              <div>
+                <h4>Moderation history</h4>
+
+                {!selectedItem.moderationActions?.length ? (
+                  <p className="muted">
+                    No moderation actions recorded yet.
+                  </p>
+                ) : (
+                  <div style={{
+                    borderLeft: "2px solid var(--border, #ddd)",
+                    marginLeft: 7,
+                    paddingLeft: 18
+                  }}>
+                    {selectedItem.moderationActions.map(action => (
+                      <div
+                        key={action.id}
+                        style={{
+                          position: "relative",
+                          paddingBottom: 20
+                        }}
+                      >
+                        <div style={{
+                          position: "absolute",
+                          left: -24,
+                          top: 4,
+                          width: 10,
+                          height: 10,
+                          borderRadius: "50%",
+                          background: action.action === "REMOVED"
+                            ? "#dc2626"
+                            : "#16a34a"
+                        }} />
+
+                        <strong style={{
+                          color: action.action === "REMOVED"
+                            ? "#dc2626"
+                            : "#16a34a"
+                        }}>
+                          {action.action === "REMOVED"
+                            ? "Listing removed"
+                            : "Listing restored"}
+                        </strong>
+
+                        <p style={{ margin: "5px 0" }}>
+                          {action.admin?.name || "Administrator"}
+                        </p>
+
+                        {action.reason && (
+                          <p className="muted" style={{
+                            whiteSpace: "pre-wrap",
+                            margin: "5px 0"
+                          }}>
+                            {action.reason}
+                          </p>
+                        )}
+
+                        <small className="muted">
+                          {formatDate(action.createdAt)}
+                        </small>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </>
+          )}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+
 function AdminDashboard({ data, loading, error, onRefresh }) {
   const stats = data?.statistics || {};
+  const categories = data?.categoryDistribution || [];
+
+  const maxCategoryCount = Math.max(
+    ...categories.map((category) => category._count?._all ?? category.count ?? 0),
+    1
+  );
 
   const formatDate = (date) =>
     date
@@ -4684,6 +5695,112 @@ function AdminDashboard({ data, loading, error, onRefresh }) {
               <small>Resolved or dismissed</small>
             </div>
           </div>
+
+          <div className="admin-analytics-grid">
+            <div className="dash-panel admin-panel analytics-panel">
+              <div className="panel-title">
+                User Analytics
+                <span>USERS</span>
+              </div>
+
+              <div className="analytics-stat-grid">
+                <div className="analytics-stat">
+                  <span>Total students</span>
+                  <strong>{stats.studentUsers ?? 0}</strong>
+                </div>
+
+                <div className="analytics-stat">
+                  <span>Active users</span>
+                  <strong>{stats.activeUsers ?? 0}</strong>
+                </div>
+
+                <div className="analytics-stat">
+                  <span>Suspended users</span>
+                  <strong>{stats.suspendedUsers ?? 0}</strong>
+                </div>
+
+                <div className="analytics-stat">
+                  <span>New users · 30 days</span>
+                  <strong>{stats.newUsersLast30Days ?? 0}</strong>
+                </div>
+              </div>
+            </div>
+
+            <div className="dash-panel admin-panel analytics-panel">
+              <div className="panel-title">
+                Listing Analytics
+                <span>MARKETPLACE</span>
+              </div>
+
+              <div className="analytics-stat-grid">
+                <div className="analytics-stat">
+                  <span>Available</span>
+                  <strong>{stats.availableListings ?? 0}</strong>
+                </div>
+
+                <div className="analytics-stat">
+                  <span>Reserved</span>
+                  <strong>{stats.reservedListings ?? 0}</strong>
+                </div>
+
+                <div className="analytics-stat">
+                  <span>Completed</span>
+                  <strong>{stats.completedListings ?? 0}</strong>
+                </div>
+
+                <div className="analytics-stat">
+                  <span>Removed</span>
+                  <strong>{stats.removedListings ?? 0}</strong>
+                </div>
+              </div>
+            </div>
+          </div>
+
+
+          <div className="admin-analytics-grid">
+            <div className="dash-panel admin-panel analytics-panel">
+              <div className="panel-title">
+                Listing Categories
+                <span>MARKETPLACE</span>
+              </div>
+
+              {categories.length > 0 ? (
+                <div className="category-analytics">
+                  {categories.map((item) => {
+                    const percentage = stats.totalListings
+                      ? Math.round((item.count / stats.totalListings) * 100)
+                      : 0;
+
+                    return (
+                      <div className="category-row" key={item.category}>
+                        <div className="category-info">
+                          <strong>{item.category}</strong>
+                          <span>
+                            {item.count} listings · {percentage}%
+                          </span>
+                        </div>
+
+                        <div className="category-track">
+                          <div
+                            className="category-fill"
+                            style={{
+                              width: `${(item.count / maxCategoryCount) * 100}%`
+                            }}
+                          />
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : (
+                <p className="admin-empty">
+                  No listing categories available yet.
+                </p>
+              )}
+            </div>
+          </div>
+          
+
 
           <div className="admin-content-grid">
             <div className="dash-panel admin-panel">
