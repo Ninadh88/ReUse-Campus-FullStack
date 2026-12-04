@@ -48,6 +48,7 @@ app.use(
 
 const allowedOrigins = [
   'http://localhost:5173',
+  'https://reuse-campus.github.io',
 ];
 
 app.use(
