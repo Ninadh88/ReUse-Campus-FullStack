@@ -79,27 +79,27 @@ enum UserRole {
 }
 
 model User {
-  id           String   @id @default(cuid())
-  name         String
-  email        String   @unique
-  passwordHash String
-  role UserRole @default(STUDENT)
+  id               String    @id @default(cuid())
+  name             String
+  email            String    @unique
+  passwordHash     String
+  role             UserRole  @default(STUDENT)
   isSuspended      Boolean   @default(false)
   suspendedAt      DateTime?
   suspensionReason String?   @db.VarChar(500)
 
-  phone        String?
-  department   String?
-  studyYear    Int?
-  bio          String?
-  avatarUrl    String?
+  phone      String?
+  department String?
+  studyYear  Int?
+  bio        String?
+  avatarUrl  String?
 
-  receiveRequestNotifications    Boolean @default(true)
-  receivePickupNotifications     Boolean @default(true)
+  receiveRequestNotifications     Boolean @default(true)
+  receivePickupNotifications      Boolean @default(true)
   receiveSavedSearchNotifications Boolean @default(true)
 
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   items         Item[]
   sentRequests  Request[]      @relation("Requester")
@@ -111,35 +111,41 @@ model User {
   reviewsGiven    Review[] @relation("ReviewerReviews")
   reviewsReceived Review[] @relation("SellerReviews")
 
-  reportsMade     Report[] @relation("ReportReporter")
-  reportsAgainst  Report[] @relation("ReportedUser")
-  reportActions ReportAction[] @relation("ReportActionAdmin")
+  reportsMade    Report[]       @relation("ReportReporter")
+  reportsAgainst Report[]       @relation("ReportedUser")
+  reportActions  ReportAction[] @relation("ReportActionAdmin")
 
-  pickupProposals PickupProposal[] @relation("PickupProposalSender")
+  pickupProposals          PickupProposal[]          @relation("PickupProposalSender")
+  listingModerationActions ListingModerationAction[] @relation("ListingModerationAdmin")
 }
 
 model Item {
-  id          String        @id @default(cuid())
-  title       String
-  description String
-  category    String
-  mode        ItemMode
-  price       Float         @default(0)
-  condition   ItemCondition @default(GOOD)
-  imageUrl    String?
-  imageUrls   String[]      @default([])
-  location    String?
-  status      ItemStatus    @default(AVAILABLE)
+  id            String        @id @default(cuid())
+  title         String
+  description   String
+  category      String
+  mode          ItemMode
+  price         Float         @default(0)
+  condition     ItemCondition @default(GOOD)
+  imageUrl      String?
+  imageUrls     String[]      @default([])
+  location      String?
+  status        ItemStatus    @default(AVAILABLE)
+  isRemoved     Boolean       @default(false)
+  removedAt     DateTime?
+  removalReason String?       @db.VarChar(500)
+  removedBy     String?
 
-  ownerId  String
-  owner    User      @relation(fields: [ownerId], references: [id], onDelete: Cascade)
-  requests Request[]
-  favorites Favorite[]
-  reports Report[]
+  ownerId       String
+  owner         User           @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  requests      Request[]
+  favorites     Favorite[]
+  reports       Report[]
   notifications Notification[]
 
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  createdAt         DateTime                  @default(now())
+  updatedAt         DateTime                  @updatedAt
+  moderationActions ListingModerationAction[]
 
   @@index([category, status])
   @@index([ownerId])
@@ -171,13 +177,12 @@ model Request {
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+  reviews   Review[]
 
-  @@unique([itemId, requesterId])
+  @@index([itemId, requesterId])
   @@index([ownerId, status])
   @@index([requesterId, status])
-  reviews Review[]
 }
-
 
 model Notification {
   id        String   @id @default(cuid())
@@ -189,7 +194,7 @@ model Notification {
   isRead    Boolean  @default(false)
   createdAt DateTime @default(now())
 
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user User  @relation(fields: [userId], references: [id], onDelete: Cascade)
   item Item? @relation(fields: [itemId], references: [id], onDelete: SetNull)
 
   @@index([userId, isRead, createdAt])
@@ -197,9 +202,9 @@ model Notification {
 }
 
 model Favorite {
-  id        String   @id @default(cuid())
-  userId    String
-  itemId    String
+  id     String @id @default(cuid())
+  userId String
+  itemId String
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
   item Item @relation(fields: [itemId], references: [id], onDelete: Cascade)
@@ -210,14 +215,15 @@ model Favorite {
   @@index([userId, createdAt])
   @@index([itemId])
 }
-model Review {
-  id          String   @id @default(cuid())
-  rating      Int
-  comment     String?  @db.VarChar(500)
 
-  reviewerId  String
-  sellerId    String
-  requestId   String
+model Review {
+  id      String  @id @default(cuid())
+  rating  Int
+  comment String? @db.VarChar(500)
+
+  reviewerId String
+  sellerId   String
+  requestId  String
 
   reviewer User    @relation("ReviewerReviews", fields: [reviewerId], references: [id], onDelete: Cascade)
   seller   User    @relation("SellerReviews", fields: [sellerId], references: [id], onDelete: Cascade)
@@ -230,27 +236,26 @@ model Review {
   @@index([sellerId, createdAt])
 }
 
-
 model Report {
-  id             String       @id @default(cuid())
-  target         ReportTarget
-  reason         ReportReason
-  description    String?      @db.VarChar(500)
-  status         ReportStatus @default(PENDING)
-  adminNote      String?      @db.VarChar(500)
+  id          String       @id @default(cuid())
+  target      ReportTarget
+  reason      ReportReason
+  description String?      @db.VarChar(500)
+  status      ReportStatus @default(PENDING)
+  adminNote   String?      @db.VarChar(500)
 
   reporterId     String
   reportedUserId String?
   itemId         String?
 
-  reporter       User         @relation("ReportReporter", fields: [reporterId], references: [id], onDelete: Cascade)
-  reportedUser   User?        @relation("ReportedUser", fields: [reportedUserId], references: [id], onDelete: SetNull)
-  item           Item?        @relation(fields: [itemId], references: [id], onDelete: SetNull)
+  reporter     User  @relation("ReportReporter", fields: [reporterId], references: [id], onDelete: Cascade)
+  reportedUser User? @relation("ReportedUser", fields: [reportedUserId], references: [id], onDelete: SetNull)
+  item         Item? @relation(fields: [itemId], references: [id], onDelete: SetNull)
 
-  createdAt      DateTime     @default(now())
-  updatedAt      DateTime     @updatedAt
-  reviewedAt     DateTime?
-  actions ReportAction[]
+  createdAt  DateTime       @default(now())
+  updatedAt  DateTime       @updatedAt
+  reviewedAt DateTime?
+  actions    ReportAction[]
 
   @@unique([reporterId, itemId])
   @@unique([reporterId, reportedUserId])
@@ -258,15 +263,16 @@ model Report {
   @@index([reportedUserId])
   @@index([itemId])
 }
-model SavedSearch {
-  id        String   @id @default(cuid())
-  userId    String
 
-  name      String
-  query     String   @default("")
-  category  String   @default("All items")
-  mode      String   @default("All ways to reuse")
-  sort      String   @default("recent")
+model SavedSearch {
+  id     String @id @default(cuid())
+  userId String
+
+  name     String
+  query    String @default("")
+  category String @default("All items")
+  mode     String @default("All ways to reuse")
+  sort     String @default("recent")
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -276,43 +282,74 @@ model SavedSearch {
   @@index([userId, createdAt])
 }
 
-
 model PickupProposal {
-  id           String               @id @default(cuid())
+  id           String @id @default(cuid())
   requestId    String
   proposedById String
 
-  location     String
-  dateTime     DateTime
-  message      String               @db.VarChar(300)
-  status       PickupProposalStatus @default(PENDING)
+  location String
+  dateTime DateTime
+  message  String               @db.VarChar(300)
+  status   PickupProposalStatus @default(PENDING)
 
-  createdAt    DateTime             @default(now())
-  acceptedAt   DateTime?
+  createdAt  DateTime  @default(now())
+  acceptedAt DateTime?
 
-  request      Request              @relation(fields: [requestId], references: [id], onDelete: Cascade)
-  proposedBy   User                 @relation("PickupProposalSender", fields: [proposedById], references: [id], onDelete: Cascade)
+  request    Request @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  proposedBy User    @relation("PickupProposalSender", fields: [proposedById], references: [id], onDelete: Cascade)
 
   @@index([requestId, createdAt])
   @@index([proposedById])
 }
 
 model ReportAction {
-  id             String       @id @default(cuid())
+  id String @id @default(cuid())
 
-  reportId       String
-  adminId        String
+  reportId String
+  adminId  String
 
   previousStatus ReportStatus
   newStatus      ReportStatus
   adminNote      String?      @db.VarChar(500)
 
-  report         Report       @relation(fields: [reportId], references: [id], onDelete: Cascade)
-  admin          User         @relation("ReportActionAdmin", fields: [adminId], references: [id], onDelete: Restrict)
+  report Report @relation(fields: [reportId], references: [id], onDelete: Cascade)
+  admin  User   @relation("ReportActionAdmin", fields: [adminId], references: [id], onDelete: Restrict)
 
-  createdAt      DateTime     @default(now())
+  createdAt DateTime @default(now())
 
   @@index([reportId, createdAt])
   @@index([adminId])
 }
 
+model ListingModerationAction {
+  id      String  @id @default(cuid())
+  itemId  String
+  adminId String
+  action  String
+  reason  String? @db.VarChar(500)
+
+  item  Item @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  admin User @relation("ListingModerationAdmin", fields: [adminId], references: [id], onDelete: Restrict)
+
+  createdAt DateTime @default(now())
+
+  @@index([itemId, createdAt])
+  @@index([adminId])
+}
+
+model PlatformSettings {
+  id String @id @default("global")
+
+  // General configuration
+  platformName        String @default("ReUse Campus")
+  platformDescription String @default("A student-driven campus reuse marketplace.")
+  contactEmail        String @default("")
+
+  // Marketplace controls
+  allowNewListings  Boolean @default(true)
+  allowNewRequests  Boolean @default(true)
+  allowRegistration Boolean @default(true)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}

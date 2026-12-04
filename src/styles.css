@@ -67,12 +67,28 @@ button {
   width: 248px;
   position: fixed;
   inset: 0 auto 0 0;
+  height: 100vh;
+  height: 100dvh;
+  box-sizing: border-box;
   background: var(--paper);
   border-right: 1px solid var(--line);
   padding: 27px 18px 18px;
   display: flex;
   flex-direction: column;
+  overflow: hidden;
   z-index: 5;
+}
+.sidebar > nav {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-bottom: 10px;
+}
+
+.sidebar-bottom {
+  flex-shrink: 0;
+  margin-top: auto;
 }
 
 .brand {
@@ -5287,6 +5303,10 @@ button {
   --green: #315d43;
   --green2: #e8efe6;
   --line: #e7e8df;
+  --admin-soft-card: #E8F0E7;
+  --admin-detail-card: #F1F5EF;
+  --admin-soft-card-border: #D5E4D5;
+  --admin-soft-card-text: #315F46;
 }
 
 :root:not([data-theme="dark"]) body {
@@ -5336,6 +5356,10 @@ button {
   --hover-bg: #303832;
   --accent-color: #8eaf91;
   --text-secondary: #a5aaa5;
+  --admin-soft-card: #303b33;
+  --admin-detail-card: #29342d;
+  --admin-soft-card-border: #414b43;
+  --admin-soft-card-text: #b7d2b9;
 }
 
 /* Main background */
@@ -5740,6 +5764,73 @@ button {
   padding: 22px;
 }
 
+.transaction-analytics-panel {
+  margin-bottom: 28px;
+}
+
+.transaction-chart-summary {
+  margin: 22px 0;
+}
+
+.transaction-chart-summary div {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.transaction-chart-summary strong {
+  font-size: 2rem;
+  font-weight: 700;
+}
+
+.transaction-chart-summary span {
+  color: var(--muted, #888);
+  font-size: 0.85rem;
+}
+
+.transaction-chart {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+  height: 190px;
+  padding-top: 12px;
+  overflow-x: auto;
+}
+
+.transaction-chart-column {
+  flex: 1;
+  min-width: 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.transaction-chart-bar-wrapper {
+  height: 145px;
+  width: 100%;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  border-bottom: 1px solid var(--border, #ddd);
+}
+
+.transaction-chart-bar {
+  width: 70%;
+  min-width: 5px;
+  max-width: 24px;
+  background: var(--accent, #668b78);
+  border-radius: 5px 5px 0 0;
+  transition: height 0.3s ease;
+}
+
+.transaction-chart-label {
+  font-size: 0.68rem;
+  color: var(--muted, #888);
+  white-space: nowrap;
+}
+
+
 .admin-record-list {
   display: flex;
   flex-direction: column;
@@ -5844,5 +5935,587 @@ button {
     flex-direction: column;
   }
 }
+@media (max-width: 768px) {
+  .sidebar .impact-card {
+    display: none !important;
+  }
+
+  .sidebar {
+    padding-top: 20px;
+    padding-bottom: 12px;
+  }
+
+  .sidebar > nav {
+    padding-bottom: 12px;
+  }
+}
+.sidebar > nav {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-bottom: 10px;
+
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  gap: 6px;
+}
+
+.sidebar > nav:hover {
+  scrollbar-color: #b8beb5 transparent;
+}
+
+
+.admin-analytics-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 18px;
+  margin-bottom: 20px;
+}
+
+.analytics-panel {
+  padding: 22px;
+}
+
+.category-analytics {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  margin-top: 22px;
+}
+
+.category-row {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.category-info {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.category-info strong {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.category-info span {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.category-track {
+  height: 9px;
+  width: 100%;
+  background: #edf1eb;
+  border-radius: 20px;
+  overflow: hidden;
+}
+
+.category-fill {
+  height: 100%;
+  background: #527b60;
+  border-radius: 20px;
+  transition: width 0.3s ease;
+}
+
+
+.transaction-analytics-panel {
+  margin-bottom: 28px;
+}
+
+.transaction-chart-summary {
+  margin: 22px 0;
+}
+
+.transaction-chart-summary div {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.transaction-chart-summary strong {
+  font-size: 2rem;
+  font-weight: 700;
+}
+
+.transaction-chart-summary span {
+  color: var(--muted, #888);
+  font-size: 0.85rem;
+}
+
+.transaction-chart {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+  height: 190px;
+  padding-top: 12px;
+  overflow-x: auto;
+}
+
+.transaction-chart-column {
+  flex: 1;
+  min-width: 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.transaction-chart-bar-wrapper {
+  height: 145px;
+  width: 100%;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  border-bottom: 1px solid var(--border, #ddd);
+}
+
+.transaction-chart-bar {
+  width: 70%;
+  min-width: 5px;
+  max-width: 24px;
+  background: var(--accent, #668b78);
+  border-radius: 5px 5px 0 0;
+  transition: height 0.3s ease;
+}
+
+.transaction-chart-label {
+  font-size: 0.68rem;
+  color: var(--muted, #888);
+  white-space: nowrap;
+}
+
+
+.platform-settings-page {
+  max-width: 1000px;
+  margin: 0 auto;
+  padding: 12px 0 40px;
+}
+
+.platform-settings-header {
+  margin-bottom: 28px;
+}
+
+.platform-settings-eyebrow {
+  color: #64748b;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 1.5px;
+  margin-bottom: 8px;
+}
+
+.platform-settings-header h1 {
+  font-size: 28px;
+  font-weight: 750;
+  margin: 0 0 8px;
+}
+
+.platform-settings-header p:last-child {
+  color: #64748b;
+  margin: 0;
+}
+
+.platform-settings-card {
+  background: white;
+  border: 1px solid #e5e7eb;
+  border-radius: 16px;
+  padding: 24px;
+  margin-bottom: 20px;
+}
+
+.platform-settings-card-heading {
+  margin-bottom: 24px;
+}
+
+.platform-settings-card-heading h2 {
+  font-size: 18px;
+  margin: 0 0 6px;
+}
+
+.platform-settings-card-heading p {
+  color: #64748b;
+  font-size: 13px;
+  margin: 0;
+}
+
+.platform-settings-field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 20px;
+}
+
+.platform-settings-field:last-child {
+  margin-bottom: 0;
+}
+
+.platform-settings-field label {
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.platform-settings-field input,
+.platform-settings-field textarea {
+  width: 100%;
+  box-sizing: border-box;
+  border: 1px solid #dbe0e7;
+  border-radius: 9px;
+  padding: 12px 14px;
+  font: inherit;
+  font-size: 14px;
+  outline: none;
+}
+
+.platform-settings-field input:focus,
+.platform-settings-field textarea:focus {
+  border-color: #64748b;
+}
+
+.platform-settings-field textarea {
+  resize: vertical;
+}
+
+.platform-settings-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 18px 0;
+  border-top: 1px solid #edf0f3;
+  cursor: pointer;
+}
+
+.platform-settings-toggle:first-of-type {
+  border-top: none;
+}
+
+.platform-settings-toggle strong {
+  font-size: 14px;
+}
+
+.platform-settings-toggle p {
+  color: #64748b;
+  font-size: 12px;
+  margin: 5px 0 0;
+}
+
+.platform-settings-toggle input {
+  width: 18px;
+  height: 18px;
+  accent-color: #334155;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.platform-settings-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.platform-settings-actions button {
+  border: none;
+  border-radius: 9px;
+  padding: 12px 22px;
+  background: #1e293b;
+  color: white;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.platform-settings-actions button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.platform-settings-error {
+  background: #fef2f2;
+  color: #b91c1c;
+  border: 1px solid #fecaca;
+  padding: 12px 16px;
+  border-radius: 9px;
+  margin-bottom: 18px;
+  font-size: 13px;
+}
+
+.admin-settings-loading {
+  padding: 40px;
+  text-align: center;
+  color: #64748b;
+}
+
+/* =========================================
+   ADMIN PAGES — DARK MODE SUPPORT
+========================================= */
+
+:root[data-theme="dark"] .admin-dashboard,
+:root[data-theme="dark"] .platform-settings-page {
+  color: var(--ink);
+}
+
+/* Admin panels and cards */
+:root[data-theme="dark"] .admin-dashboard .dash-panel,
+:root[data-theme="dark"] .admin-dashboard .admin-panel,
+:root[data-theme="dark"] .platform-settings-card {
+  background: var(--paper);
+  border: 1px solid var(--line);
+  color: var(--ink);
+}
+
+/* Headings and descriptions */
+:root[data-theme="dark"] .admin-dashboard h1,
+:root[data-theme="dark"] .admin-dashboard h2,
+:root[data-theme="dark"] .admin-dashboard h3,
+:root[data-theme="dark"] .platform-settings-header h1,
+:root[data-theme="dark"] .platform-settings-card-heading h2 {
+  color: var(--ink);
+}
+
+:root[data-theme="dark"] .admin-dashboard p,
+:root[data-theme="dark"] .platform-settings-header p,
+:root[data-theme="dark"] .platform-settings-card-heading p,
+:root[data-theme="dark"] .platform-settings-toggle p {
+  color: var(--muted);
+}
+
+:root[data-theme="dark"] .platform-settings-eyebrow {
+  color: var(--green);
+}
+
+/* Statistics and analytics */
+:root[data-theme="dark"] .admin-dashboard .analytics-stat {
+  background: #29332d !important;
+  border-color: var(--line) !important;
+}
+
+:root[data-theme="dark"] .admin-dashboard .analytics-stat span {
+  color: var(--muted) !important;
+}
+
+:root[data-theme="dark"] .admin-dashboard .analytics-stat strong {
+  color: var(--green) !important;
+}
+
+:root[data-theme="dark"] .category-track {
+  background: #39443b;
+}
+
+/* Listing, user and report management panels */
+:root[data-theme="dark"] .admin-record,
+:root[data-theme="dark"] .admin-record-list {
+  border-color: var(--line);
+}
+
+:root[data-theme="dark"] .admin-record-main strong,
+:root[data-theme="dark"] .admin-record-main span,
+:root[data-theme="dark"] .admin-record-main small {
+  color: var(--ink);
+}
+
+:root[data-theme="dark"] .admin-empty,
+:root[data-theme="dark"] .admin-loading {
+  color: var(--muted);
+}
+
+/* Platform settings fields */
+:root[data-theme="dark"] .platform-settings-field label,
+:root[data-theme="dark"] .platform-settings-toggle strong {
+  color: var(--ink);
+}
+
+:root[data-theme="dark"] .platform-settings-field input,
+:root[data-theme="dark"] .platform-settings-field textarea {
+  background: #171e19;
+  border-color: var(--line);
+  color: var(--ink);
+}
+
+:root[data-theme="dark"] .platform-settings-field input::placeholder,
+:root[data-theme="dark"] .platform-settings-field textarea::placeholder {
+  color: #929c91;
+}
+
+:root[data-theme="dark"] .platform-settings-toggle {
+  border-color: var(--line);
+}
+
+:root[data-theme="dark"] .platform-settings-toggle input {
+  accent-color: var(--green);
+}
+
+/* Buttons */
+:root[data-theme="dark"] .admin-refresh {
+  background: #29332d;
+  border-color: var(--line);
+  color: var(--ink);
+}
+
+:root[data-theme="dark"] .admin-refresh:hover {
+  background: #35443a;
+  border-color: var(--green);
+}
+
+:root[data-theme="dark"] .platform-settings-actions button {
+  background: #527b60;
+  color: #fff;
+}
+
+:root[data-theme="dark"] .platform-settings-actions button:hover {
+  background: #638e70;
+}
+
+/* Error messages */
+:root[data-theme="dark"] .platform-settings-error,
+:root[data-theme="dark"] .admin-error {
+  background: #3a2525;
+  border-color: #754343;
+  color: #ffbaba;
+}
+
+/* Status labels */
+:root[data-theme="dark"] .status-pending,
+:root[data-theme="dark"] .status-return_requested {
+  background: #493a25;
+  color: #f3c77d;
+}
+
+:root[data-theme="dark"] .status-approved,
+:root[data-theme="dark"] .status-completed,
+:root[data-theme="dark"] .status-returned,
+:root[data-theme="dark"] .status-resolved {
+  background: #263e30;
+  color: #a9dcb8;
+}
+
+:root[data-theme="dark"] .status-rejected,
+:root[data-theme="dark"] .status-cancelled,
+:root[data-theme="dark"] .status-dismissed {
+  background: #472b2b;
+  color: #f0aaaa;
+}
+
+/* =========================================
+   DARK MODE — ALL ADMIN MANAGEMENT PAGES
+========================================= */
+
+/* Compatibility variables used by admin components */
+:root[data-theme="dark"] {
+  --panel: #202a22;
+  --bg: #151c17;
+  --surface-secondary: #29382e;
+  --text: #e8ede5;
+  --accent: #9abd9e;
+}
+
+/* Main admin page surfaces */
+:root[data-theme="dark"] .page-section,
+:root[data-theme="dark"] .admin-dashboard {
+  color: var(--ink);
+}
+
+/* Management panels and cards */
+:root[data-theme="dark"] .dash-panel,
+:root[data-theme="dark"] .admin-panel,
+:root[data-theme="dark"] .user-management-panel,
+:root[data-theme="dark"] .report-management-panel,
+:root[data-theme="dark"] .listing-management-panel {
+  background: var(--paper);
+  border-color: var(--line);
+  color: var(--ink);
+}
+
+/* Statistics cards */
+:root[data-theme="dark"] .admin-stat-card,
+:root[data-theme="dark"] .user-stat-card,
+:root[data-theme="dark"] .report-stat-card,
+:root[data-theme="dark"] .listing-stat-card {
+  background: var(--paper);
+  border-color: var(--line);
+  color: var(--ink);
+}
+
+/* Search bars, filters and form controls */
+:root[data-theme="dark"] .page-section input,
+:root[data-theme="dark"] .page-section select,
+:root[data-theme="dark"] .page-section textarea {
+  background-color: #171e19;
+  color: var(--ink);
+  border-color: var(--line);
+}
+
+:root[data-theme="dark"] .page-section input::placeholder,
+:root[data-theme="dark"] .page-section textarea::placeholder {
+  color: var(--muted);
+}
+
+/* Headings and descriptions */
+:root[data-theme="dark"] .page-section h1,
+:root[data-theme="dark"] .page-section h2,
+:root[data-theme="dark"] .page-section h3,
+:root[data-theme="dark"] .page-section h4,
+:root[data-theme="dark"] .page-section strong {
+  color: var(--ink);
+}
+
+:root[data-theme="dark"] .page-section p,
+:root[data-theme="dark"] .page-section label,
+:root[data-theme="dark"] .page-section small,
+:root[data-theme="dark"] .page-section .muted {
+  color: var(--muted);
+}
+
+/* Record rows and separators */
+:root[data-theme="dark"] .admin-record,
+:root[data-theme="dark"] .user-row,
+:root[data-theme="dark"] .report-row,
+:root[data-theme="dark"] .listing-row {
+  border-color: var(--line);
+}
+
+/* Empty states and detail panels */
+:root[data-theme="dark"] .empty-state,
+:root[data-theme="dark"] .admin-empty,
+:root[data-theme="dark"] .admin-loading {
+  background: var(--paper);
+  color: var(--muted);
+}
+
+/* Buttons */
+:root[data-theme="dark"] .page-section button:not(.nav-link) {
+  border-color: var(--line);
+}
+
+:root[data-theme="dark"] .page-section button:not(.primary-button):not(.nav-link) {
+  background-color: #29382e;
+  color: var(--ink);
+}
+
+:root[data-theme="dark"] .page-section button:hover {
+  filter: brightness(1.12);
+}
+
+/* Detail cards and inline information panels */
+:root[data-theme="dark"] .page-section [style*="background: white"],
+:root[data-theme="dark"] .page-section [style*="background: #fff"],
+:root[data-theme="dark"] .page-section [style*="background: rgb(255"] {
+  background: var(--paper) !important;
+  color: var(--ink) !important;
+  border-color: var(--line) !important;
+}
+
+/* Preserve readable action buttons */
+:root[data-theme="dark"] .page-section .primary-button,
+:root[data-theme="dark"] .page-section button[style*="background: #dc2626"] {
+  color: #fff !important;
+}
+
+
+
+
 
 

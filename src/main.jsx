@@ -12,7 +12,7 @@ import {
 } from "lucide-react";
 
 import "./styles.css";
-const API = import.meta.env.VITE_API_URL || "https://reuse-campus-api.onrender.com";
+const API = "http://localhost:4000";
 const categories = ["All items", "Books", "Electronics", "Stationery", "Hostel essentials"];
 const modes = ["All ways to reuse", "Sell", "Exchange", "Donate", "Borrow"];
 const modeToApi = (s) => ({Sell:"SELL",Exchange:"EXCHANGE",Donate:"DONATE",Borrow:"BORROW"})[s] || s;
@@ -73,6 +73,10 @@ function App() {
   const [favorites, setFavorites] = useState([]);
   const [savedSearches, setSavedSearches] = useState([]);
   const [adminDashboard, setAdminDashboard] = useState(null);
+  const [platformSettings, setPlatformSettings] = useState(null);
+  const [platformSettingsLoading, setPlatformSettingsLoading] = useState(false);
+  const [platformSettingsSaving, setPlatformSettingsSaving] = useState(false);
+  const [platformSettingsError, setPlatformSettingsError] = useState("");
   const [adminDashboardLoading, setAdminDashboardLoading] = useState(false);
   const [adminDashboardError, setAdminDashboardError] = useState("");
   const [saveSearchModal, setSaveSearchModal] = useState(false);
@@ -112,6 +116,40 @@ function App() {
     setAdminDashboardLoading(false);
   }
 }
+async function loadPlatformSettings() {
+  setPlatformSettingsLoading(true);
+  setPlatformSettingsError("");
+
+  try {
+    const data = await api("/api/admin/settings", { token });
+    setPlatformSettings(data.settings);
+  } catch (error) {
+    setPlatformSettingsError(error.message);
+  } finally {
+    setPlatformSettingsLoading(false);
+  }
+}
+
+async function savePlatformSettings(updatedSettings) {
+  setPlatformSettingsSaving(true);
+  setPlatformSettingsError("");
+
+  try {
+    const data = await api("/api/admin/settings", {
+      method: "PUT",
+      token,
+      body: JSON.stringify(updatedSettings)
+    });
+
+    setPlatformSettings(data.settings);
+    notify("Platform settings saved successfully.");
+  } catch (error) {
+    setPlatformSettingsError(error.message);
+    notify(error.message);
+  } finally {
+    setPlatformSettingsSaving(false);
+  }
+}
   const [query,setQuery] = useState("");
   const [category,setCategory] = useState("All items");
   const [mode,setMode] = useState("All ways to reuse");
@@ -142,8 +180,14 @@ function App() {
 }, [location.pathname]);
 
 useEffect(() => {
-  if (active === "Admin Dashboard" && user?.role === "ADMIN") {
+  if (user?.role !== "ADMIN") return;
+
+  if (active === "Admin Dashboard") {
     loadAdminDashboard();
+  }
+
+  if (active === "Platform Settings") {
+    loadPlatformSettings();
   }
 }, [active, user?.role]);
 
@@ -679,7 +723,8 @@ const submitReport = async (data) => {
             { name: "Admin Dashboard", icon: LayoutDashboard },
             { name: "User Management", icon: Users },
             { name: "Admin Reports", icon: Flag },
-            { name: "Listing Management", icon: Package }
+            { name: "Listing Management", icon: Package },
+            { name: "Platform Settings", icon: Settings }
           ]
         : [])
     ].map(({ name, icon: Icon }) => (
@@ -1144,6 +1189,15 @@ const submitReport = async (data) => {
         )}
         {active === "Listing Management" && user?.role === "ADMIN" && (
           <AdminListingManagement token={token} onNotify={notify}/>
+        )}
+        {active === "Platform Settings" && user?.role === "ADMIN" && (
+          <PlatformSettings
+            settings={platformSettings}
+            loading={platformSettingsLoading}
+            saving={platformSettingsSaving}
+            error={platformSettingsError}
+            onSave={savePlatformSettings}
+          />
         )}
         <footer className="footer"><span>© 2026 ReUse Campus</span><span>Made for a more thoughtful campus <Heart size={12} fill="currentColor"/></span></footer>
         </>
@@ -3369,11 +3423,11 @@ function AdminUserManagement({ token, currentUser, onNotify }) {
     border: "1px solid #315F46",
   };
   const viewButtonStyle = {
-  ...buttonStyle,
-  background: "#E8F0E7",
-  color: "#315F46",
-  border: "1px solid #D5E4D5",
-};
+    ...buttonStyle,
+    background: "var(--admin-soft-card)",
+    color: "var(--admin-soft-card-text)",
+    border: "1px solid var(--admin-soft-card-border)",
+  };
 
 const dangerButtonStyle = {
   ...buttonStyle,
@@ -3446,9 +3500,9 @@ const dangerButtonStyle = {
         marginBottom: 14,
       }}>
         {[
-  ["Total users", pagination.totalUsers, "#E8F0E7"],
-  ["Showing", users.length, "#EDF2EA"],
-  ["Page", `${pagination.page} / ${pagination.totalPages || 1}`, "#F1F3E9"],
+  ["Total users", pagination.totalUsers, "var(--admin-soft-card)"],
+  ["Showing", users.length, "var(--admin-soft-card)"],
+  ["Page", `${pagination.page} / ${pagination.totalPages || 1}`, "var(--admin-soft-card)"],
 ].map(([label, value, background]) => (
           <div key={label} style={{
             ...cardStyle,
@@ -3570,10 +3624,10 @@ const dangerButtonStyle = {
                     padding: "10px 8px",
                     borderBottom: "1px solid var(--border, #eee)",
                     borderLeft: person.id === selectedUser?.id
-                      ? "3px solid #315F46"
+                      ? "3px solid var(--admin-soft-card-text)"
                       : "3px solid transparent",
                     background: person.id === selectedUser?.id
-                      ? "#F3F0E7"
+                      ? "var(--admin-soft-card)"
                       : "transparent",
                     borderRadius: "7px",
                     display: "flex",
@@ -3842,7 +3896,9 @@ const dangerButtonStyle = {
                     style={{
                       padding: "9px 10px",
                       borderRadius: 8,
-                      background: "#E8F0E7",
+                      background: "var(--admin-soft-card)",
+                      border: "1px solid var(--admin-soft-card-border)",
+                      color: "var(--ink)",
                     }}
                   >
                     <small className="muted" style={{
@@ -4232,7 +4288,9 @@ function AdminReports({ token, onNotify }) {
             style={{
               ...cardStyle,
               padding: "14px 18px",
-              background: "#E8F0E7",
+              background: "var(--admin-soft-card)",
+              border: "1px solid var(--admin-soft-card-border)",
+              color: "var(--ink)",
               textAlign: "left",
               cursor: "pointer",
               borderColor:
@@ -4355,7 +4413,7 @@ function AdminReports({ token, onNotify }) {
                       : "3px solid transparent",
                   background:
                     selectedReport?.id === report.id
-                      ? "#E8F0E7"
+                      ? "var(--admin-soft-card)"
                       : "transparent",
                   borderRadius: 8,
                   marginBottom: 4,
@@ -4554,7 +4612,9 @@ function AdminReports({ token, onNotify }) {
               <div style={{
                 padding: 13,
                 borderRadius: 10,
-                background: "#F1F5EF",
+                background: "var(--admin-detail-card)",
+                border: "1px solid var(--admin-soft-card-border)",
+                color: "var(--ink)",
                 marginBottom: 16,
               }}>
                 <h4 style={{ marginTop: 0 }}>Reporter</h4>
@@ -4570,7 +4630,9 @@ function AdminReports({ token, onNotify }) {
                 <div style={{
                   padding: 13,
                   borderRadius: 10,
-                  background: "#F1F5EF",
+                  background: "var(--admin-detail-card)",
+                  border: "1px solid var(--admin-soft-card-border)",
+                  color: "var(--ink)",
                   marginBottom: 16,
                 }}>
                   <h4 style={{ marginTop: 0 }}>Reported listing</h4>
@@ -4804,6 +4866,7 @@ function AdminReports({ token, onNotify }) {
 }
 
 
+
 function AdminListingManagement({ token, onNotify }) {
   const [items, setItems] = useState([]);
   const [selectedItem, setSelectedItem] = useState(null);
@@ -4829,18 +4892,17 @@ function AdminListingManagement({ token, onNotify }) {
   const [detailLoading, setDetailLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
-
   const [removalReason, setRemovalReason] = useState("");
 
   const cardStyle = {
     background: "var(--panel, #fff)",
     border: "1px solid var(--border, #e5e7eb)",
     borderRadius: 14,
-    padding: 14
+    padding: 12
   };
 
   const buttonStyle = {
-    padding: "9px 13px",
+    padding: "8px 12px",
     borderRadius: 9,
     border: "1px solid var(--border, #ddd)",
     background: "var(--panel, #fff)",
@@ -4981,13 +5043,9 @@ function AdminListingManagement({ token, onNotify }) {
       );
 
       onNotify(data.message);
-
       setRemovalReason("");
 
-      // Reload listing details and moderation history.
       await openItem(selectedItem.id);
-
-      // Refresh the listing table and summary counts.
       await loadItems();
       await loadCounts();
     } catch (err) {
@@ -5015,8 +5073,8 @@ function AdminListingManagement({ token, onNotify }) {
         justifyContent: "space-between",
         alignItems: "center",
         flexWrap: "wrap",
-        gap: 12,
-        marginBottom: 16
+        gap: 10,
+        marginBottom: 12
       }}>
         <div>
           <p className="eyebrow muted">ADMINISTRATION</p>
@@ -5044,8 +5102,8 @@ function AdminListingManagement({ token, onNotify }) {
       <div style={{
         display: "grid",
         gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))",
-        gap: 12,
-        marginBottom: 16
+        gap: 10,
+        marginBottom: 12
       }}>
         {[
           ["Total listings", counts.total, "inherit"],
@@ -5054,13 +5112,13 @@ function AdminListingManagement({ token, onNotify }) {
         ].map(([label, count, color]) => (
           <div key={label} style={{
             ...cardStyle,
-            padding: "14px 18px"
+            padding: "12px 16px"
           }}>
             <p className="muted" style={{ margin: 0 }}>
               {label}
             </p>
             <h2 style={{
-              margin: "6px 0 0",
+              margin: "4px 0 0",
               fontSize: 26,
               color
             }}>
@@ -5075,9 +5133,9 @@ function AdminListingManagement({ token, onNotify }) {
         ...cardStyle,
         display: "flex",
         flexWrap: "wrap",
-        gap: 12,
-        marginBottom: 16,
-        padding: 12
+        gap: 10,
+        marginBottom: 12,
+        padding: 10
       }}>
         <div style={{ flex: "2 1 200px" }}>
           <input
@@ -5134,7 +5192,7 @@ function AdminListingManagement({ token, onNotify }) {
       {error && (
         <div style={{
           ...cardStyle,
-          marginBottom: 16,
+          marginBottom: 12,
           color: "#dc2626"
         }}>
           {error}
@@ -5151,12 +5209,14 @@ function AdminListingManagement({ token, onNotify }) {
       <div style={{
         display: "grid",
         gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))",
-        gap: 14,
+        gap: 12,
         alignItems: "start"
       }}>
         {/* Listing list */}
         <div style={cardStyle}>
-          <h3 style={{ marginTop: 0 }}>All listings</h3>
+          <h3 style={{ marginTop: 0, marginBottom: 8 }}>
+            All listings
+          </h3>
 
           {loading ? (
             <p className="muted">Loading listings...</p>
@@ -5167,7 +5227,7 @@ function AdminListingManagement({ token, onNotify }) {
               <div
                 key={item.id}
                 style={{
-                  padding: "12px 0",
+                  padding: "8px 0",
                   borderBottom: "1px solid var(--border, #eee)"
                 }}
               >
@@ -5175,16 +5235,18 @@ function AdminListingManagement({ token, onNotify }) {
                   display: "flex",
                   justifyContent: "space-between",
                   alignItems: "flex-start",
-                  gap: 10
+                  gap: 8
                 }}>
                   <div style={{ minWidth: 0 }}>
                     <strong>{item.title}</strong>
+
                     <p className="muted" style={{
-                      margin: "5px 0",
+                      margin: "3px 0",
                       fontSize: 13
                     }}>
                       {item.owner?.name || "Unknown seller"}
                     </p>
+
                     <small className="muted">
                       {item.category} · {item.mode} · ₹{item.price}
                     </small>
@@ -5204,7 +5266,7 @@ function AdminListingManagement({ token, onNotify }) {
                   display: "flex",
                   justifyContent: "space-between",
                   alignItems: "center",
-                  marginTop: 10,
+                  marginTop: 6,
                   gap: 8
                 }}>
                   <small style={{
@@ -5231,7 +5293,7 @@ function AdminListingManagement({ token, onNotify }) {
             justifyContent: "space-between",
             alignItems: "center",
             gap: 8,
-            marginTop: 16
+            marginTop: 12
           }}>
             <button
               style={buttonStyle}
@@ -5269,14 +5331,16 @@ function AdminListingManagement({ token, onNotify }) {
 
         {/* Listing details */}
         <div style={cardStyle}>
-          <h3 style={{ marginTop: 0 }}>Listing details</h3>
+          <h3 style={{ marginTop: 0, marginBottom: 10 }}>
+            Listing details
+          </h3>
 
           {detailLoading ? (
             <p className="muted">Loading listing details...</p>
           ) : !selectedItem ? (
             <div style={{
               textAlign: "center",
-              padding: "30px 10px"
+              padding: "24px 10px"
             }}>
               <Package size={32} style={{ opacity: 0.4 }} />
               <p className="muted">
@@ -5285,21 +5349,30 @@ function AdminListingManagement({ token, onNotify }) {
             </div>
           ) : (
             <>
-              <div style={{ marginBottom: 16 }}>
+              {/* Basic listing information */}
+              <div style={{ marginBottom: 12 }}>
                 <small className="muted">Listing ID</small>
-                <p style={{ overflowWrap: "anywhere" }}>
+                <p style={{
+                  margin: "3px 0 9px",
+                  overflowWrap: "anywhere"
+                }}>
                   {selectedItem.id}
                 </p>
 
                 <small className="muted">Created</small>
-                <p>{formatDate(selectedItem.createdAt)}</p>
+                <p style={{ margin: "3px 0 9px" }}>
+                  {formatDate(selectedItem.createdAt)}
+                </p>
 
                 <small className="muted">Title</small>
-                <h3 style={{ margin: "5px 0" }}>
+                <h3 style={{ margin: "3px 0 7px" }}>
                   {selectedItem.title}
                 </h3>
 
-                <p style={{ whiteSpace: "pre-wrap" }}>
+                <p style={{
+                  whiteSpace: "pre-wrap",
+                  margin: "0 0 7px"
+                }}>
                   {selectedItem.description}
                 </p>
 
@@ -5308,11 +5381,11 @@ function AdminListingManagement({ token, onNotify }) {
                   {selectedItem.condition}
                 </small>
 
-                <p>
+                <p style={{ margin: "7px 0" }}>
                   Price: ₹{selectedItem.price}
                 </p>
 
-                <p>
+                <p style={{ margin: "7px 0" }}>
                   Status:{" "}
                   <strong style={{
                     color: statusColor(selectedItem.status)
@@ -5321,19 +5394,21 @@ function AdminListingManagement({ token, onNotify }) {
                   </strong>
                 </p>
 
-                <p>
+                <p style={{ margin: "7px 0 0" }}>
                   Location: {selectedItem.location || "Not provided"}
                 </p>
               </div>
 
               {/* Listing images */}
               <div style={{
-                padding: 13,
+                padding: 11,
                 borderRadius: 10,
                 background: "var(--surface, #f5f5f5)",
-                marginBottom: 16
+                marginBottom: 12
               }}>
-                <h4 style={{ marginTop: 0 }}>Listing images</h4>
+                <h4 style={{ margin: "0 0 8px" }}>
+                  Listing images
+                </h4>
 
                 {(
                   selectedItem.imageUrls?.length
@@ -5366,25 +5441,35 @@ function AdminListingManagement({ token, onNotify }) {
                     ))}
                   </div>
                 ) : (
-                  <p className="muted">No images uploaded.</p>
+                  <p className="muted" style={{ margin: "4px 0" }}>
+                    No images uploaded.
+                  </p>
                 )}
               </div>
 
               {/* Seller information */}
               <div style={{
-                padding: 13,
+                padding: 11,
                 borderRadius: 10,
                 background: "var(--surface, #f5f5f5)",
-                marginBottom: 16
+                marginBottom: 12
               }}>
-                <h4 style={{ marginTop: 0 }}>Seller information</h4>
-                <p>{selectedItem.owner?.name || "Unavailable"}</p>
+                <h4 style={{ margin: "0 0 7px" }}>
+                  Seller information
+                </h4>
+
+                <p style={{ margin: "3px 0" }}>
+                  {selectedItem.owner?.name || "Unavailable"}
+                </p>
+
                 <small className="muted">
                   {selectedItem.owner?.email || "—"}
                 </small>
-                <p style={{ marginBottom: 4 }}>
+
+                <p style={{ margin: "6px 0 3px" }}>
                   Phone: {selectedItem.owner?.phone || "Not provided"}
                 </p>
+
                 <small className="muted">
                   {selectedItem.owner?.department || ""}
                   {selectedItem.owner?.studyYear
@@ -5398,7 +5483,7 @@ function AdminListingManagement({ token, onNotify }) {
                 display: "grid",
                 gridTemplateColumns: "repeat(3, 1fr)",
                 gap: 8,
-                marginBottom: 18
+                marginBottom: 12
               }}>
                 {[
                   ["Requests", selectedItem._count?.requests ?? 0],
@@ -5406,14 +5491,14 @@ function AdminListingManagement({ token, onNotify }) {
                   ["Reports", selectedItem._count?.reports ?? 0]
                 ].map(([label, count]) => (
                   <div key={label} style={{
-                    padding: 10,
+                    padding: 9,
                     borderRadius: 9,
                     background: "var(--surface, #f5f5f5)"
                   }}>
                     <strong>{count}</strong>
                     <small className="muted" style={{
                       display: "block",
-                      marginTop: 4
+                      marginTop: 3
                     }}>
                       {label}
                     </small>
@@ -5422,11 +5507,14 @@ function AdminListingManagement({ token, onNotify }) {
               </div>
 
               {/* Moderation status */}
-              <div style={{ marginBottom: 18 }}>
-                <h4>Moderation status</h4>
+              <div style={{ marginBottom: 12 }}>
+                <h4 style={{ margin: "0 0 7px" }}>
+                  Moderation status
+                </h4>
 
                 <p style={{
                   fontWeight: 700,
+                  margin: "5px 0",
                   color: selectedItem.isRemoved ? "#dc2626" : "#16a34a"
                 }}>
                   {selectedItem.isRemoved
@@ -5437,22 +5525,26 @@ function AdminListingManagement({ token, onNotify }) {
                 {selectedItem.isRemoved && (
                   <>
                     <small className="muted">Removal reason</small>
-                    <p>{selectedItem.removalReason || "No reason recorded."}</p>
+                    <p style={{ margin: "3px 0 7px" }}>
+                      {selectedItem.removalReason || "No reason recorded."}
+                    </p>
 
                     <small className="muted">Removed on</small>
-                    <p>{formatDate(selectedItem.removedAt)}</p>
+                    <p style={{ margin: "3px 0" }}>
+                      {formatDate(selectedItem.removedAt)}
+                    </p>
                   </>
                 )}
               </div>
 
               {/* Remove or restore */}
               <div style={{
-                padding: 13,
+                padding: 11,
                 borderRadius: 10,
                 background: "var(--surface, #f5f5f5)",
-                marginBottom: 20
+                marginBottom: 14
               }}>
-                <h4 style={{ marginTop: 0 }}>
+                <h4 style={{ margin: "0 0 8px" }}>
                   {selectedItem.isRemoved
                     ? "Restore listing"
                     : "Remove listing"}
@@ -5462,7 +5554,7 @@ function AdminListingManagement({ token, onNotify }) {
                   <>
                     <label style={{
                       display: "block",
-                      marginBottom: 7,
+                      marginBottom: 6,
                       fontSize: 13,
                       fontWeight: 600
                     }}>
@@ -5491,7 +5583,7 @@ function AdminListingManagement({ token, onNotify }) {
                       style={{
                         ...buttonStyle,
                         width: "100%",
-                        marginTop: 12,
+                        marginTop: 9,
                         background: "#dc2626",
                         color: "#fff",
                         border: "none",
@@ -5503,7 +5595,7 @@ function AdminListingManagement({ token, onNotify }) {
                   </>
                 ) : (
                   <>
-                    <p className="muted">
+                    <p className="muted" style={{ margin: "4px 0 8px" }}>
                       This listing is currently hidden from the marketplace.
                       You can restore it to make it visible again.
                     </p>
@@ -5514,7 +5606,7 @@ function AdminListingManagement({ token, onNotify }) {
                       style={{
                         ...buttonStyle,
                         width: "100%",
-                        marginTop: 10,
+                        marginTop: 6,
                         background: "var(--accent, #285b45)",
                         color: "#fff",
                         border: "none",
@@ -5529,10 +5621,12 @@ function AdminListingManagement({ token, onNotify }) {
 
               {/* Moderation history */}
               <div>
-                <h4>Moderation history</h4>
+                <h4 style={{ margin: "0 0 8px" }}>
+                  Moderation history
+                </h4>
 
                 {!selectedItem.moderationActions?.length ? (
-                  <p className="muted">
+                  <p className="muted" style={{ margin: "4px 0" }}>
                     No moderation actions recorded yet.
                   </p>
                 ) : (
@@ -5546,7 +5640,7 @@ function AdminListingManagement({ token, onNotify }) {
                         key={action.id}
                         style={{
                           position: "relative",
-                          paddingBottom: 20
+                          paddingBottom: 14
                         }}
                       >
                         <div style={{
@@ -5571,14 +5665,14 @@ function AdminListingManagement({ token, onNotify }) {
                             : "Listing restored"}
                         </strong>
 
-                        <p style={{ margin: "5px 0" }}>
+                        <p style={{ margin: "4px 0" }}>
                           {action.admin?.name || "Administrator"}
                         </p>
 
                         {action.reason && (
                           <p className="muted" style={{
                             whiteSpace: "pre-wrap",
-                            margin: "5px 0"
+                            margin: "4px 0"
                           }}>
                             {action.reason}
                           </p>
@@ -5601,9 +5695,21 @@ function AdminListingManagement({ token, onNotify }) {
 }
 
 
+
 function AdminDashboard({ data, loading, error, onRefresh }) {
   const stats = data?.statistics || {};
   const categories = data?.categoryDistribution || [];
+  const transactionActivity = data?.transactionActivity || [];
+
+  const maxTransactionCount = Math.max(
+    ...transactionActivity.map((day) => day.count),
+    1
+  );
+
+  const totalTransactionsLast30Days = transactionActivity.reduce(
+    (total, day) => total + day.count,
+    0
+  );
 
   const maxCategoryCount = Math.max(
     ...categories.map((category) => category._count?._all ?? category.count ?? 0),
@@ -5636,12 +5742,30 @@ function AdminDashboard({ data, loading, error, onRefresh }) {
         </div>
 
         <button
+          type="button"
           className="admin-refresh"
           onClick={onRefresh}
           disabled={loading}
+          style={{
+            display: "inline-flex",
+            alignItems: "center",
+            justifyContent: "center",
+            gap: "9px",
+            padding: "11px 18px",
+            border: "1px solid #d8dfd8",
+            borderRadius: "10px",
+            background: "#ffffff",
+            color: "#294b3b",
+            fontSize: "14px",
+            fontWeight: 600,
+            cursor: loading ? "not-allowed" : "pointer",
+            opacity: loading ? 0.65 : 1,
+            transition: "all 0.2s ease"
+          }}
         >
+          <RefreshCw size={16} />
           {loading ? "Refreshing..." : "Refresh data"}
-        </button>
+</button>
       </div>
 
       {error && (
@@ -5703,26 +5827,58 @@ function AdminDashboard({ data, loading, error, onRefresh }) {
                 <span>USERS</span>
               </div>
 
-              <div className="analytics-stat-grid">
-                <div className="analytics-stat">
-                  <span>Total students</span>
-                  <strong>{stats.studentUsers ?? 0}</strong>
-                </div>
+              <div
+                className="analytics-stat-grid"
+                style={{
+                  display: "grid",
+                  gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
+                  gap: "14px"
+                }}
+              >
+                {[
+                  ["Total students", stats.studentUsers ?? 0],
+                  ["Active users", stats.activeUsers ?? 0],
+                  ["Suspended users", stats.suspendedUsers ?? 0],
+                  ["New users · 30 days", stats.newUsersLast30Days ?? 0]
+                ].map(([label, value]) => (
+                  <div
+                    className="analytics-stat"
+                    key={label}
+                    style={{
+                      display: "flex",
+                      flexDirection: "row",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      gap: "16px",
+                      padding: "14px 16px",
+                      minWidth: 0,
+                      border: "1px solid #e8ebe6",
+                      borderRadius: "10px",
+                      background: "#fafbf9"
+                    }}
+                  >
+                    <span
+                      style={{
+                        fontSize: "14px",
+                        lineHeight: 1.5,
+                        color: "#737b74"
+                      }}
+                    >
+                      {label}
+                    </span>
 
-                <div className="analytics-stat">
-                  <span>Active users</span>
-                  <strong>{stats.activeUsers ?? 0}</strong>
-                </div>
-
-                <div className="analytics-stat">
-                  <span>Suspended users</span>
-                  <strong>{stats.suspendedUsers ?? 0}</strong>
-                </div>
-
-                <div className="analytics-stat">
-                  <span>New users · 30 days</span>
-                  <strong>{stats.newUsersLast30Days ?? 0}</strong>
-                </div>
+                    <strong
+                      style={{
+                        fontSize: "21px",
+                        lineHeight: 1,
+                        color: "#315b48",
+                        flexShrink: 0
+                      }}
+                    >
+                      {value}
+                    </strong>
+                  </div>
+                ))}
               </div>
             </div>
 
@@ -5732,26 +5888,58 @@ function AdminDashboard({ data, loading, error, onRefresh }) {
                 <span>MARKETPLACE</span>
               </div>
 
-              <div className="analytics-stat-grid">
-                <div className="analytics-stat">
-                  <span>Available</span>
-                  <strong>{stats.availableListings ?? 0}</strong>
-                </div>
+              <div
+                className="analytics-stat-grid"
+                style={{
+                  display: "grid",
+                  gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
+                  gap: "14px"
+                }}
+              >
+                {[
+                  ["Available", stats.availableListings ?? 0],
+                  ["Reserved", stats.reservedListings ?? 0],
+                  ["Completed", stats.completedListings ?? 0],
+                  ["Removed", stats.removedListings ?? 0]
+                ].map(([label, value]) => (
+                  <div
+                    className="analytics-stat"
+                    key={label}
+                    style={{
+                      display: "flex",
+                      flexDirection: "row",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      gap: "16px",
+                      padding: "14px 16px",
+                      minWidth: 0,
+                      border: "1px solid #e8ebe6",
+                      borderRadius: "10px",
+                      background: "#fafbf9"
+                    }}
+                  >
+                    <span
+                      style={{
+                        fontSize: "14px",
+                        lineHeight: 1.5,
+                        color: "#737b74"
+                      }}
+                    >
+                      {label}
+                    </span>
 
-                <div className="analytics-stat">
-                  <span>Reserved</span>
-                  <strong>{stats.reservedListings ?? 0}</strong>
-                </div>
-
-                <div className="analytics-stat">
-                  <span>Completed</span>
-                  <strong>{stats.completedListings ?? 0}</strong>
-                </div>
-
-                <div className="analytics-stat">
-                  <span>Removed</span>
-                  <strong>{stats.removedListings ?? 0}</strong>
-                </div>
+                    <strong
+                      style={{
+                        fontSize: "21px",
+                        lineHeight: 1,
+                        color: "#315b48",
+                        flexShrink: 0
+                      }}
+                    >
+                      {value}
+                    </strong>
+                  </div>
+                ))}
               </div>
             </div>
           </div>
@@ -5799,6 +5987,61 @@ function AdminDashboard({ data, loading, error, onRefresh }) {
               )}
             </div>
           </div>
+
+          <div className="dash-panel admin-panel transaction-analytics-panel">
+            <div className="panel-title">
+              Transaction Activity
+              <span>LAST 30 DAYS</span>
+            </div>
+
+            <div className="transaction-chart-summary">
+              <div>
+                <strong>{totalTransactionsLast30Days}</strong>
+                <span>Requests created in the last 30 days</span>
+              </div>
+            </div>
+
+            {transactionActivity.length > 0 ? (
+              <div className="transaction-chart">
+                {transactionActivity.map((day, index) => {
+                  const height = day.count
+                    ? Math.max((day.count / maxTransactionCount) * 100, 5)
+                    : 0;
+
+                  const showLabel = index % 5 === 0 || index === 29;
+
+                  return (
+                    <div
+                      className="transaction-chart-column"
+                      key={day.date}
+                      title={`${day.date}: ${day.count} requests`}
+                    >
+                      <div className="transaction-chart-bar-wrapper">
+                        <div
+                          className="transaction-chart-bar"
+                          style={{ height: `${height}%` }}
+                        />
+                      </div>
+
+                      <span className="transaction-chart-label">
+                        {showLabel
+                          ? new Date(`${day.date}T00:00:00`).toLocaleDateString(
+                              "en-IN",
+                              { day: "numeric", month: "short" }
+                            )
+                          : ""}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            ) : (
+              <p className="admin-empty">
+                No transaction activity available yet.
+              </p>
+            )}
+          </div>
+
           
 
 
@@ -7125,6 +7368,182 @@ function ProfileModal({ user, mode, onClose, onSave, onPasswordChange }) {
     </div>
   );
 }
+
+function PlatformSettings({
+  settings,
+  loading,
+  saving,
+  error,
+  onSave
+}) {
+  const [form, setForm] = useState({
+    platformName: "",
+    platformDescription: "",
+    contactEmail: "",
+    allowNewListings: true,
+    allowNewRequests: true,
+    allowRegistration: true
+  });
+
+  useEffect(() => {
+    if (settings) {
+      setForm({
+        platformName: settings.platformName ?? "",
+        platformDescription: settings.platformDescription ?? "",
+        contactEmail: settings.contactEmail ?? "",
+        allowNewListings: settings.allowNewListings ?? true,
+        allowNewRequests: settings.allowNewRequests ?? true,
+        allowRegistration: settings.allowRegistration ?? true
+      });
+    }
+  }, [settings]);
+
+  function updateField(field, value) {
+    setForm((current) => ({
+      ...current,
+      [field]: value
+    }));
+  }
+
+  function handleSubmit(event) {
+    event.preventDefault();
+    onSave(form);
+  }
+
+  if (loading) {
+    return (
+      <div className="admin-settings-loading">
+        Loading platform settings...
+      </div>
+    );
+  }
+
+  return (
+    <div className="platform-settings-page">
+      <div className="platform-settings-header">
+        <div>
+          <p className="platform-settings-eyebrow">ADMINISTRATION</p>
+          <h1>Platform Settings</h1>
+          <p>
+            Manage your marketplace identity and control platform-wide
+            features.
+          </p>
+        </div>
+      </div>
+
+      {error && (
+        <div className="platform-settings-error">
+          {error}
+        </div>
+      )}
+
+      <form onSubmit={handleSubmit}>
+        <section className="platform-settings-card">
+          <div className="platform-settings-card-heading">
+            <h2>General Information</h2>
+            <p>Configure the basic identity of your marketplace.</p>
+          </div>
+
+          <div className="platform-settings-field">
+            <label htmlFor="platformName">Platform Name</label>
+            <input
+              id="platformName"
+              type="text"
+              value={form.platformName}
+              onChange={(e) =>
+                updateField("platformName", e.target.value)
+              }
+              required
+            />
+          </div>
+
+          <div className="platform-settings-field">
+            <label htmlFor="platformDescription">
+              Platform Description
+            </label>
+            <textarea
+              id="platformDescription"
+              rows="3"
+              value={form.platformDescription}
+              onChange={(e) =>
+                updateField("platformDescription", e.target.value)
+              }
+            />
+          </div>
+
+          <div className="platform-settings-field">
+            <label htmlFor="contactEmail">Contact Email</label>
+            <input
+              id="contactEmail"
+              type="email"
+              value={form.contactEmail}
+              onChange={(e) =>
+                updateField("contactEmail", e.target.value)
+              }
+              placeholder="support@example.com"
+            />
+          </div>
+        </section>
+
+        <section className="platform-settings-card">
+          <div className="platform-settings-card-heading">
+            <h2>Marketplace Controls</h2>
+            <p>Enable or disable important marketplace activities.</p>
+          </div>
+
+          <label className="platform-settings-toggle">
+            <div>
+              <strong>Allow New Listings</strong>
+              <p>Allow students to publish new marketplace listings.</p>
+            </div>
+            <input
+              type="checkbox"
+              checked={form.allowNewListings}
+              onChange={(e) =>
+                updateField("allowNewListings", e.target.checked)
+              }
+            />
+          </label>
+
+          <label className="platform-settings-toggle">
+            <div>
+              <strong>Allow New Requests</strong>
+              <p>Allow students to send requests for listed items.</p>
+            </div>
+            <input
+              type="checkbox"
+              checked={form.allowNewRequests}
+              onChange={(e) =>
+                updateField("allowNewRequests", e.target.checked)
+              }
+            />
+          </label>
+
+          <label className="platform-settings-toggle">
+            <div>
+              <strong>Allow Registration</strong>
+              <p>Allow new users to register on ReUse Campus.</p>
+            </div>
+            <input
+              type="checkbox"
+              checked={form.allowRegistration}
+              onChange={(e) =>
+                updateField("allowRegistration", e.target.checked)
+              }
+            />
+          </label>
+        </section>
+
+        <div className="platform-settings-actions">
+          <button type="submit" disabled={saving}>
+            {saving ? "Saving Changes..." : "Save Changes"}
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
 
 
 createRoot(document.getElementById("root")).render(

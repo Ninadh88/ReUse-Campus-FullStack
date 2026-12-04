@@ -128,6 +128,19 @@ router.get('/', async (req, res, next) => {
 // Create a request
 router.post('/', async (req, res, next) => {
   try {
+    // Check whether the platform allows new requests.
+    const settings = await prisma.platformSettings.upsert({
+      where: { id: 'global' },
+      update: {},
+      create: { id: 'global' }
+    });
+
+    if (!settings.allowNewRequests) {
+      return res.status(403).json({
+        error: 'New requests are currently disabled by the platform administrator.'
+      });
+    }
+
     const parsed = z.object({
       itemId: z.string().min(1),
       message: z.string().max(300).optional(),
@@ -151,6 +164,22 @@ router.post('/', async (req, res, next) => {
     if (item.ownerId === req.user.sub) {
       return res.status(400).json({
         error: 'You cannot request your own listing.'
+      });
+    }
+    // Prevent duplicate active requests for the same item.
+    const existingRequest = await prisma.request.findFirst({
+      where: {
+        itemId: item.id,
+        requesterId: req.user.sub,
+        status: {
+          in: ['PENDING', 'APPROVED', 'RETURN_REQUESTED']
+        }
+      }
+    });
+
+    if (existingRequest) {
+      return res.status(409).json({
+        error: 'You already have an active request for this item.'
       });
     }
 

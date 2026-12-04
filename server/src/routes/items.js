@@ -47,7 +47,7 @@ const schema = z.object({
 router.get('/', async (req, res, next) => {
   try {
     const { q, category, mode, sort='recent' } = req.query;
-    const where = { status: 'AVAILABLE' };
+    const where = { status: 'AVAILABLE', isRemoved: false};
     if (category && category !== 'All items') where.category = String(category);
     if (mode && mode !== 'All ways to reuse') where.mode = String(mode).toUpperCase();
     if (q) where.OR = [
@@ -71,6 +71,26 @@ router.get('/mine', requireAuth, async (req, res, next) => {
 
 router.post('/', requireAuth, upload.array('images', 5), async (req, res, next) => {
   try {
+    // Check whether the platform allows new listings.
+    const settings = await prisma.platformSettings.upsert({
+      where: { id: 'global' },
+      update: {},
+      create: { id: 'global' }
+    });
+
+    if (!settings.allowNewListings) {
+      // Clean up uploaded images because the listing is rejected.
+      await Promise.all(
+        (req.files || []).map(file =>
+          fs.unlink(file.path).catch(() => {})
+        )
+      );
+
+      return res.status(403).json({
+        error: 'New listings are currently disabled by the platform administrator.'
+      });
+    }
+
     const parsed = schema.safeParse(req.body);
 
     if (!parsed.success) {
@@ -195,10 +215,19 @@ router.post('/', requireAuth, upload.array('images', 5), async (req, res, next) 
 
 router.get('/:id', async (req, res, next) => {
   try {
-    const item = await prisma.item.findUnique({ where: { id: req.params.id }, include });
-    if (!item) return res.status(404).json({ error: 'Item not found.' });
+    const item = await prisma.item.findUnique({
+      where: { id: req.params.id },
+      include
+    });
+
+    if (!item || item.isRemoved) {
+      return res.status(404).json({ error: 'Listing not found.' });
+    }
+
     res.json({ item });
-  } catch (error) { next(error); }
+  } catch (error) {
+    next(error);
+  }
 });
 
 

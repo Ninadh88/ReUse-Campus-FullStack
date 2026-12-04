@@ -22,6 +22,7 @@ import savedSearchesRouter from "./routes/savedSearches.js";
 import adminRoutes from './routes/admin.js';
 import adminUsersRoutes from './routes/adminUsers.js';
 import adminReportsRoutes from './routes/adminReports.js';
+import adminItemsRoutes from './routes/adminItems.js';
 
 const app = express();
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -47,7 +48,6 @@ app.use(
 
 const allowedOrigins = [
   'http://localhost:5173',
-  'https://reuse-campus.github.io'
 ];
 
 app.use(
@@ -87,6 +87,7 @@ app.use('/api/reports', reportRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/admin/users', adminUsersRoutes);
 app.use('/api/admin/reports', adminReportsRoutes);
+app.use('/api/admin/items', adminItemsRoutes);
 
 // Static uploaded images
 app.use('/uploads', express.static(path.resolve(here, '../uploads')));

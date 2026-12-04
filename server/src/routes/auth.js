@@ -111,6 +111,19 @@ const issueToken = (user) =>
 
 router.post('/register', async (req, res, next) => {
   try {
+    // Check whether new registrations are allowed.
+    const settings = await prisma.platformSettings.upsert({
+      where: { id: 'global' },
+      update: {},
+      create: { id: 'global' }
+    });
+
+    if (!settings.allowRegistration) {
+      return res.status(403).json({
+        error: 'New user registration is currently disabled by the platform administrator.'
+      });
+    }
+
     const parsed = registerSchema.safeParse(req.body);
 
     if (!parsed.success) {
