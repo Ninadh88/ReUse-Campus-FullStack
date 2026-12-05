@@ -12,7 +12,7 @@ import {
 } from "lucide-react";
 
 import "./styles.css";
-const API = "http://localhost:4000";
+const API = "https://reuse-campus-api.onrender.com";
 const categories = ["All items", "Books", "Electronics", "Stationery", "Hostel essentials"];
 const modes = ["All ways to reuse", "Sell", "Exchange", "Donate", "Borrow"];
 const modeToApi = (s) => ({Sell:"SELL",Exchange:"EXCHANGE",Donate:"DONATE",Borrow:"BORROW"})[s] || s;
@@ -3493,35 +3493,47 @@ const dangerButtonStyle = {
       </div>
 
       {/* Statistics */}
-      <div style={{
-        display: "grid",
-        gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))",
-        gap: 12,
-        marginBottom: 14,
-      }}>
+      {/* Statistics */}
+      <div
+        style={{
+          display: "grid",
+          gridTemplateColumns: "repeat(3, minmax(0, 1fr))",
+          gap: 12,
+          marginBottom: 14,
+        }}
+      >
         {[
-  ["Total users", pagination.totalUsers, "var(--admin-soft-card)"],
-  ["Showing", users.length, "var(--admin-soft-card)"],
-  ["Page", `${pagination.page} / ${pagination.totalPages || 1}`, "var(--admin-soft-card)"],
-].map(([label, value, background]) => (
-          <div key={label} style={{
-            ...cardStyle,
-            padding: "14px 16px",
-            background,
-          }}>
-            <p className="muted" style={{
-              fontSize: "12px",
-              margin: "0 0 7px",
-            }}>
+          ["Total users", pagination.totalUsers],
+          ["Showing", users.length],
+          ["Page", `${pagination.page} / ${pagination.totalPages || 1}`],
+        ].map(([label, value]) => (
+          <div
+            key={label}
+            style={{
+              ...cardStyle,
+              padding: "14px 16px",
+              background: "#FFFFFF",
+            }}
+          >
+            <p
+              className="muted"
+              style={{
+                fontSize: "12px",
+                margin: "0 0 7px",
+              }}
+            >
               {label}
             </p>
-            <strong style={{
-              display: "block",
-              fontSize: "26px",
-              lineHeight: 1.2,
-              fontWeight: 650,
-              color: "#315F46",
-            }}>
+
+            <strong
+              style={{
+                display: "block",
+                fontSize: "26px",
+                lineHeight: 1.2,
+                fontWeight: 650,
+                color: "#315F46",
+              }}
+            >
               {value}
             </strong>
           </div>
@@ -3627,7 +3639,7 @@ const dangerButtonStyle = {
                       ? "3px solid var(--admin-soft-card-text)"
                       : "3px solid transparent",
                     background: person.id === selectedUser?.id
-                      ? "var(--admin-soft-card)"
+                      ? "#F2F5EF"
                       : "transparent",
                     borderRadius: "7px",
                     display: "flex",
@@ -4215,7 +4227,7 @@ function AdminReports({ token, onNotify }) {
 
   const inputStyle = {
     width: "100%",
-    padding: 9,
+    padding: "9px 12px",
     borderRadius: 9,
     border: "1px solid var(--border, #ddd)",
     background: "var(--bg, #fff)",
@@ -4262,12 +4274,14 @@ function AdminReports({ token, onNotify }) {
       </div>
 
       {/* Report status statistics */}
-      <div style={{
-        display: "grid",
-        gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))",
-        gap: 12,
-        marginBottom: 16,
-      }}>
+      <div
+        style={{
+          display: "grid",
+          gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
+          gap: 12,
+          marginBottom: 14,
+        }}
+      >
         {[
           ["Pending", "PENDING"],
           ["Under review", "REVIEWED"],
@@ -4287,26 +4301,39 @@ function AdminReports({ token, onNotify }) {
             }}
             style={{
               ...cardStyle,
-              padding: "14px 18px",
-              background: "var(--admin-soft-card)",
-              border: "1px solid var(--admin-soft-card-border)",
-              color: "var(--ink)",
+              height: 98,
+              boxSizing: "border-box",
+              padding: "12px 16px",
+              background: "#FFFFFF",
+              display: "flex",
+              flexDirection: "column",
+              justifyContent: "center",
               textAlign: "left",
               cursor: "pointer",
               borderColor:
                 statusFilter === status
                   ? statusColor(status)
-                  : "var(--border, #e5e7eb)",
+                  : "#E7E8DF",
             }}
           >
-            <p className="muted" style={{ margin: 0 }}>
+            <p
+              className="muted"
+              style={{
+                fontSize: "12px",
+                margin: "0 0 7px",
+              }}
+            >
               {label}
             </p>
-            <h2 style={{
-              margin: "6px 0 0",
-              fontSize: 26,
-              color: statusColor(status),
-            }}>
+
+            <h2
+              style={{
+                margin: 0,
+                fontSize: 26,
+                lineHeight: 1.2,
+                color: statusColor(status),
+              }}
+            >
               {counts[status]}
             </h2>
           </button>
@@ -4314,20 +4341,25 @@ function AdminReports({ token, onNotify }) {
       </div>
 
       {/* Filters */}
-      <div style={{
-        ...cardStyle,
-        display: "flex",
-        flexWrap: "wrap",
-        gap: 12,
-        marginBottom: 16,
-        padding: "12px",
-      }}>
+      <div
+        style={{
+          ...cardStyle,
+          display: "flex",
+          flexWrap: "wrap",
+          alignItems: "center",
+          gap: 9,
+          marginBottom: 14,
+          padding: 8,
+          minHeight: 68,
+          boxSizing: "border-box",
+        }}
+      >
         <div style={{ flex: "2 1 220px" }}>
           <input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search reports on this page..."
-            style={inputStyle}
+            style={{ ...inputStyle, height: 42 }}
           />
         </div>
 
@@ -4340,7 +4372,7 @@ function AdminReports({ token, onNotify }) {
               page: 1,
             }));
           }}
-          style={buttonStyle}
+          style={{ ...buttonStyle, height: 42, boxSizing: "border-box" }}
         >
           <option value="">All statuses</option>
           <option value="PENDING">Pending</option>
@@ -4358,7 +4390,7 @@ function AdminReports({ token, onNotify }) {
               page: 1,
             }));
           }}
-          style={buttonStyle}
+          style={{ ...buttonStyle, height: 42, boxSizing: "border-box" }}
         >
           <option value="">All report types</option>
           <option value="LISTING">Listings</option>
@@ -4413,7 +4445,7 @@ function AdminReports({ token, onNotify }) {
                       : "3px solid transparent",
                   background:
                     selectedReport?.id === report.id
-                      ? "var(--admin-soft-card)"
+                      ? "#F2F5EF"
                       : "transparent",
                   borderRadius: 8,
                   marginBottom: 4,
@@ -4898,11 +4930,11 @@ function AdminListingManagement({ token, onNotify }) {
     background: "var(--panel, #fff)",
     border: "1px solid var(--border, #e5e7eb)",
     borderRadius: 14,
-    padding: 12
+    padding: 14
   };
 
   const buttonStyle = {
-    padding: "8px 12px",
+    padding: "9px 13px",
     borderRadius: 9,
     border: "1px solid var(--border, #ddd)",
     background: "var(--panel, #fff)",
@@ -5101,7 +5133,7 @@ function AdminListingManagement({ token, onNotify }) {
       {/* Listing statistics */}
       <div style={{
         display: "grid",
-        gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))",
+        gridTemplateColumns: "repeat(3, minmax(0, 1fr))",
         gap: 10,
         marginBottom: 12
       }}>
@@ -5112,18 +5144,24 @@ function AdminListingManagement({ token, onNotify }) {
         ].map(([label, count, color]) => (
           <div key={label} style={{
             ...cardStyle,
-            padding: "12px 16px"
+            padding: "14px 16px",
+            background: "#FFFFFF",
+            color: "var(--ink)",
+            minHeight: 0
           }}>
-            <p className="muted" style={{ margin: 0 }}>
+            <p className="muted" style={{ fontSize: 12, margin: "0 0 7px" }}>
               {label}
             </p>
-            <h2 style={{
-              margin: "4px 0 0",
+            <strong style={{
+              display: "block",
+              margin: 0,
               fontSize: 26,
+              lineHeight: 1.2,
+              fontWeight: 650,
               color
             }}>
               {count}
-            </h2>
+            </strong>
           </div>
         ))}
       </div>
@@ -5133,11 +5171,12 @@ function AdminListingManagement({ token, onNotify }) {
         ...cardStyle,
         display: "flex",
         flexWrap: "wrap",
-        gap: 10,
-        marginBottom: 12,
+        alignItems: "center",
+        gap: 9,
+        marginBottom: 14,
         padding: 10
       }}>
-        <div style={{ flex: "2 1 200px" }}>
+        <div style={{ flex: "2 1 200px", minWidth: 0 }}>
           <input
             value={search}
             onChange={(e) => {
@@ -5149,7 +5188,7 @@ function AdminListingManagement({ token, onNotify }) {
           />
         </div>
 
-        <div style={{ flex: "1 1 130px" }}>
+        <div style={{ flex: "1 1 130px", minWidth: 0 }}>
           <input
             value={category}
             onChange={(e) => {
@@ -5167,7 +5206,7 @@ function AdminListingManagement({ token, onNotify }) {
             setStatusFilter(e.target.value);
             setPagination(prev => ({ ...prev, page: 1 }));
           }}
-          style={buttonStyle}
+          style={{ ...buttonStyle, minWidth: 155, whiteSpace: "nowrap", padding: "9px 12px", fontSize: 13 }}
         >
           <option value="">All listing statuses</option>
           <option value="AVAILABLE">Available</option>
@@ -5181,7 +5220,7 @@ function AdminListingManagement({ token, onNotify }) {
             setModerationFilter(e.target.value);
             setPagination(prev => ({ ...prev, page: 1 }));
           }}
-          style={buttonStyle}
+          style={{ ...buttonStyle, minWidth: 165, whiteSpace: "nowrap", padding: "9px 12px", fontSize: 13 }}
         >
           <option value="">All moderation states</option>
           <option value="active">Active</option>
@@ -5209,12 +5248,12 @@ function AdminListingManagement({ token, onNotify }) {
       <div style={{
         display: "grid",
         gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))",
-        gap: 12,
+        gap: 14,
         alignItems: "start"
       }}>
         {/* Listing list */}
-        <div style={cardStyle}>
-          <h3 style={{ marginTop: 0, marginBottom: 8 }}>
+        <div style={{ ...cardStyle, fontSize: 14 }}>
+          <h3 style={{ marginTop: 0, marginBottom: 12, fontSize: 17 }}>
             All listings
           </h3>
 
@@ -5227,8 +5266,19 @@ function AdminListingManagement({ token, onNotify }) {
               <div
                 key={item.id}
                 style={{
-                  padding: "8px 0",
-                  borderBottom: "1px solid var(--border, #eee)"
+                  padding: selectedItem?.id === item.id ? "10px 11px" : "11px 0",
+                  margin: selectedItem?.id === item.id ? "3px 0 7px" : 0,
+                  borderBottom: selectedItem?.id === item.id
+                    ? "none"
+                    : "1px solid var(--border, #eee)",
+                  borderLeft: selectedItem?.id === item.id
+                    ? "3px solid #315d4b"
+                    : "3px solid transparent",
+                  borderRadius: selectedItem?.id === item.id ? 9 : 0,
+                  background: selectedItem?.id === item.id
+                    ? "#eef3ee"
+                    : "transparent",
+                  transition: "background 0.18s ease, border-color 0.18s ease"
                 }}
               >
                 <div style={{
@@ -5238,22 +5288,23 @@ function AdminListingManagement({ token, onNotify }) {
                   gap: 8
                 }}>
                   <div style={{ minWidth: 0 }}>
-                    <strong>{item.title}</strong>
+                    <strong style={{ fontSize: 15, fontWeight: 650 }}>{item.title}</strong>
 
                     <p className="muted" style={{
                       margin: "3px 0",
-                      fontSize: 13
+                      fontSize: 13,
+                      lineHeight: 1.4
                     }}>
                       {item.owner?.name || "Unknown seller"}
                     </p>
 
-                    <small className="muted">
+                    <small className="muted" style={{ fontSize: 13 }}>
                       {item.category} · {item.mode} · ₹{item.price}
                     </small>
                   </div>
 
                   <span style={{
-                    fontSize: 11,
+                    fontSize: 12,
                     fontWeight: 700,
                     color: item.isRemoved ? "#dc2626" : "#16a34a",
                     whiteSpace: "nowrap"
@@ -5266,7 +5317,7 @@ function AdminListingManagement({ token, onNotify }) {
                   display: "flex",
                   justifyContent: "space-between",
                   alignItems: "center",
-                  marginTop: 6,
+                  marginTop: 8,
                   gap: 8
                 }}>
                   <small style={{
@@ -5277,7 +5328,7 @@ function AdminListingManagement({ token, onNotify }) {
                   </small>
 
                   <button
-                    style={buttonStyle}
+                    style={{ ...buttonStyle, padding: "8px 12px", fontSize: 13 }}
                     onClick={() => openItem(item.id)}
                   >
                     View details
@@ -5330,10 +5381,47 @@ function AdminListingManagement({ token, onNotify }) {
         </div>
 
         {/* Listing details */}
-        <div style={cardStyle}>
-          <h3 style={{ marginTop: 0, marginBottom: 10 }}>
-            Listing details
-          </h3>
+        <div style={{ ...cardStyle, fontSize: 14 }}>
+          <div style={{
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: 10,
+            marginBottom: 12
+          }}>
+            <h3 style={{ margin: 0, fontSize: 17 }}>
+              Listing details
+            </h3>
+
+            {selectedItem && (
+              <button
+                type="button"
+                aria-label="Close listing details"
+                title="Close details"
+                onClick={() => {
+                  setSelectedItem(null);
+                  setRemovalReason("");
+                }}
+                style={{
+                  width: 30,
+                  height: 30,
+                  padding: 0,
+                  display: "inline-flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  borderRadius: 8,
+                  border: "1px solid #d8e4d9",
+                  background: "#eef4ee",
+                  color: "#315d4b",
+                  cursor: "pointer",
+                  fontSize: 18,
+                  lineHeight: 1
+                }}
+              >
+                ×
+              </button>
+            )}
+          </div>
 
           {detailLoading ? (
             <p className="muted">Loading listing details...</p>
@@ -5353,25 +5441,27 @@ function AdminListingManagement({ token, onNotify }) {
               <div style={{ marginBottom: 12 }}>
                 <small className="muted">Listing ID</small>
                 <p style={{
-                  margin: "3px 0 9px",
+                  margin: "4px 0 12px",
+                  fontSize: 15,
                   overflowWrap: "anywhere"
                 }}>
                   {selectedItem.id}
                 </p>
 
                 <small className="muted">Created</small>
-                <p style={{ margin: "3px 0 9px" }}>
+                <p style={{ margin: "4px 0 12px", fontSize: 15 }}>
                   {formatDate(selectedItem.createdAt)}
                 </p>
 
                 <small className="muted">Title</small>
-                <h3 style={{ margin: "3px 0 7px" }}>
+                <h3 style={{ margin: "4px 0 8px", fontSize: 19 }}>
                   {selectedItem.title}
                 </h3>
 
                 <p style={{
                   whiteSpace: "pre-wrap",
-                  margin: "0 0 7px"
+                  margin: "0 0 8px",
+                  fontSize: 15
                 }}>
                   {selectedItem.description}
                 </p>
@@ -5381,7 +5471,7 @@ function AdminListingManagement({ token, onNotify }) {
                   {selectedItem.condition}
                 </small>
 
-                <p style={{ margin: "7px 0" }}>
+                <p style={{ margin: "8px 0", fontSize: 15 }}>
                   Price: ₹{selectedItem.price}
                 </p>
 
@@ -5394,19 +5484,19 @@ function AdminListingManagement({ token, onNotify }) {
                   </strong>
                 </p>
 
-                <p style={{ margin: "7px 0 0" }}>
+                <p style={{ margin: "8px 0 0", fontSize: 15 }}>
                   Location: {selectedItem.location || "Not provided"}
                 </p>
               </div>
 
               {/* Listing images */}
               <div style={{
-                padding: 11,
+                padding: 14,
                 borderRadius: 10,
                 background: "var(--surface, #f5f5f5)",
                 marginBottom: 12
               }}>
-                <h4 style={{ margin: "0 0 8px" }}>
+                <h4 style={{ margin: "0 0 8px", fontSize: 15 }}>
                   Listing images
                 </h4>
 
@@ -5454,7 +5544,7 @@ function AdminListingManagement({ token, onNotify }) {
                 background: "var(--surface, #f5f5f5)",
                 marginBottom: 12
               }}>
-                <h4 style={{ margin: "0 0 7px" }}>
+                <h4 style={{ margin: "0 0 8px", fontSize: 15 }}>
                   Seller information
                 </h4>
 
@@ -5544,7 +5634,7 @@ function AdminListingManagement({ token, onNotify }) {
                 background: "var(--surface, #f5f5f5)",
                 marginBottom: 14
               }}>
-                <h4 style={{ margin: "0 0 8px" }}>
+                <h4 style={{ margin: "0 0 8px", fontSize: 15 }}>
                   {selectedItem.isRemoved
                     ? "Restore listing"
                     : "Remove listing"}
@@ -5693,6 +5783,12 @@ function AdminListingManagement({ token, onNotify }) {
     </section>
   );
 }
+
+
+
+
+
+
 
 
 
