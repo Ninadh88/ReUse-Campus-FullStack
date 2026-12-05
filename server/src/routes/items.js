@@ -33,7 +33,30 @@ const upload = multer({
   }
 });
 
-const include = { owner: { select: { id: true, phone: true, name: true } } };
+const include = {
+  owner: {
+    select: {
+      id: true,
+      name: true,
+      phone: true,
+      showPhone: true
+    }
+  }
+};
+
+const sanitizePublicItem = (item) => {
+  if (!item?.owner) return item;
+
+  const { showPhone, ...owner } = item.owner;
+
+  return {
+    ...item,
+    owner: {
+      ...owner,
+      phone: showPhone ? owner.phone : null
+    }
+  };
+};
 const schema = z.object({
   title: z.string().trim().min(3).max(90),
   description: z.string().trim().min(5).max(600),
@@ -56,8 +79,16 @@ router.get('/', async (req, res, next) => {
       { category: { contains: String(q), mode: 'insensitive' } }
     ];
     const orderBy = sort === 'price-low' ? { price: 'asc' } : sort === 'price-high' ? { price: 'desc' } : { createdAt: 'desc' };
-    const items = await prisma.item.findMany({ where, include, orderBy, take: 100 });
-    res.json({ items });
+    const items = await prisma.item.findMany({
+      where,
+      include,
+      orderBy,
+      take: 100
+    });
+
+    res.json({
+      items: items.map(sanitizePublicItem)
+    });
   } catch (error) { next(error); }
 });
 
@@ -224,7 +255,7 @@ router.get('/:id', async (req, res, next) => {
       return res.status(404).json({ error: 'Listing not found.' });
     }
 
-    res.json({ item });
+    res.json({ item: sanitizePublicItem(item) });
   } catch (error) {
     next(error);
   }

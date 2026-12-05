@@ -61,6 +61,14 @@ const profileSchema = z.object({
   department: emptyToNull(
     z.string().trim().max(80, 'Department is too long.')
   ),
+  branch: emptyToNull(
+    z.string().trim().max(100, 'Branch is too long.')
+  ),
+
+  showPhone: z.preprocess(
+    (value) => value === 'true' || value === true,
+    z.boolean()
+  ).optional(),
 
   studyYear: z.preprocess(
     (value) => value === '' || value === null ? null : value,
@@ -84,6 +92,8 @@ const safeUser = ({
   role,
   phone,
   department,
+  branch,
+  showPhone,
   studyYear,
   bio,
   avatarUrl,
@@ -95,6 +105,8 @@ const safeUser = ({
   role,
   phone,
   department,
+  branch,
+  showPhone,
   studyYear,
   bio,
   avatarUrl,

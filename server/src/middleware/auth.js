@@ -25,6 +25,8 @@ export async function requireAuth(req, res, next) {
 
   // Check the user's current account status in the database.
   try {
+    const authDbStart = performance.now();
+
     const user = await prisma.user.findUnique({
       where: {
         id: req.user.sub
@@ -34,6 +36,12 @@ export async function requireAuth(req, res, next) {
         isSuspended: true
       }
     });
+
+    console.log(
+      `[AUTH DB] ${req.method} ${req.originalUrl}: ${
+        (performance.now() - authDbStart).toFixed(2)
+      } ms`
+    );
 
     if (!user) {
       return res.status(401).json({

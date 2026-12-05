@@ -2433,7 +2433,7 @@ button {
 }
 
 .review-stars .star.active {
-  color: #e5a52b;
+  color: #d6a443;
 }
 
 .review-form textarea {
@@ -6512,10 +6512,280 @@ button {
 :root[data-theme="dark"] .page-section .primary-button,
 :root[data-theme="dark"] .page-section button[style*="background: #dc2626"] {
   color: #fff !important;
+
+  
+}
+
+/* Fix the pale selected report card in dark mode */
+:root[data-theme="dark"] .page-section [style*="background: rgb(242, 245, 239)"] {
+  background: var(--admin-soft-card) !important;
+  color: var(--ink) !important;
+  border-color: var(--admin-soft-card-border) !important;
 }
 
 
+/* Dark mode: seller profile button inside listing details */
+:root[data-theme="dark"] .seller-profile-trigger {
+  background: var(--admin-detail-card) !important;
+  color: var(--ink) !important;
+  border-color: var(--line) !important;
+}
 
+:root[data-theme="dark"] .seller-profile-trigger * {
+  color: inherit;
+}
+
+
+/* Dark mode: selected listing in Admin Listing Management */
+:root[data-theme="dark"] .page-section [style*="background: rgb(238, 243, 238)"] {
+  background: var(--admin-soft-card) !important;
+  color: var(--ink) !important;
+  border-color: var(--admin-soft-card-border) !important;
+}
+
+
+/* ---------- Compact Item Details modal ---------- */
+
+.modal.seller-profile-modal {
+  display: flex;
+  flex-direction: column;
+  width: min(640px, calc(100vw - 32px)) !important;
+  max-width: 640px !important;
+  max-height: 88vh !important;
+  padding: 15px 18px 12px;
+  overflow: hidden !important;
+  border-radius: 18px;
+  box-sizing: border-box;
+}
+
+/* Header */
+.modal.seller-profile-modal > .modal-head {
+  flex: 0 0 auto;
+  margin-bottom: 8px;
+  padding: 0;
+}
+
+/* Product image */
+.modal.seller-profile-modal > .detail-visual {
+  flex: 0 0 auto;
+  height: 130px !important;
+  min-height: 130px !important;
+  margin-bottom: 11px;
+  border-radius: 10px;
+}
+
+/* Scrollable listing information */
+.modal.seller-profile-modal > .detail-content {
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: none !important;
+  overflow-y: auto !important;
+  padding: 0 3px 5px;
+}
+
+/* Tighter typography and spacing */
+.modal.seller-profile-modal .item-category {
+  margin-bottom: 3px;
+  font-size: 10px;
+}
+
+.modal.seller-profile-modal .detail-content h2 {
+  font-size: 20px;
+  margin: 3px 0;
+}
+
+.modal.seller-profile-modal .detail-price {
+  font-size: 19px;
+  margin: 4px 0;
+}
+
+.modal.seller-profile-modal .detail-owner {
+  padding: 8px 0;
+  margin: 9px 0;
+}
+
+.modal.seller-profile-modal .detail-content > p {
+  margin: 6px 0;
+  line-height: 1.5;
+}
+
+/* Contact section */
+.modal.seller-profile-modal .seller-contact {
+  padding: 10px 13px;
+  margin: 9px 0;
+}
+
+/* Info banner */
+.modal.seller-profile-modal .detail-content .info-banner {
+  padding: 9px 12px;
+  margin: 8px 0;
+}
+
+/* Keep action buttons visible */
+.modal.seller-profile-modal .modal-actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+  display: flex;
+  justify-content: flex-end;
+  flex: 0 0 auto;
+  gap: 8px;
+  margin-top: 7px;
+  padding: 10px 0 3px;
+  background: var(--paper);
+}
+
+/* Smaller screens */
+@media (max-width: 600px) {
+  .modal.seller-profile-modal {
+    width: calc(100vw - 20px) !important;
+    max-height: 90dvh !important;
+    padding: 12px 13px 10px;
+    border-radius: 15px;
+  }
+
+  .modal.seller-profile-modal > .detail-visual {
+    height: 115px !important;
+    min-height: 115px !important;
+  }
+
+  .modal.seller-profile-modal .modal-actions button {
+    flex: 1;
+  }
+}
+
+/* My Requests – subtle size adjustment */
+.request-row {
+  padding: 13px 16px;
+  column-gap: 12px;
+}
+
+.request-main {
+  gap: 3px;
+}
+
+.request-main > strong {
+  font-size: 14px;
+  line-height: 1.35;
+  font-weight: 600;
+}
+
+.request-main > span {
+  font-size: 11.5px;
+  line-height: 1.4;
+}
+
+.request-icon {
+  width: 36px;
+  height: 36px;
+  font-size: 14px;
+  flex-shrink: 0;
+}
+
+.request-row > .status {
+  font-size: 9.5px;
+  padding: 5px 8px;
+}
+
+.pickup-card {
+  padding: 12px 14px;
+  margin-top: 7px;
+}
+
+.pickup-card-heading > strong {
+  font-size: 13.5px;
+}
+
+.pickup-hint,
+.pickup-completed {
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+.pickup-proposal-heading strong,
+.pickup-history > strong {
+  font-size: 12.5px;
+}
+
+.pickup-details {
+  font-size: 11.5px;
+  line-height: 1.45;
+}
+
+.pickup-card .text-button,
+.pickup-card .primary-button {
+  font-size: 11.5px;
+  padding: 7px 10px;
+}
+
+.review-form > strong {
+  font-size: 13.5px;
+}
+.request-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+/* ===== FINAL REVIEW FORM FIX ===== */
+
+/* Keep the original star design, but distinguish selected stars */
+.review-stars .star {
+  background: transparent !important;
+  box-shadow: none !important;
+  border: none !important;
+  color: #899286 !important;
+}
+
+.review-stars .star.active {
+  color: #d6a443 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+/* Dark mode: brighter green for selected stars */
+:root[data-theme="dark"] .review-stars .star {
+  color: #78877b !important;
+}
+
+:root[data-theme="dark"] .review-stars .star.active {
+  color: #a8d9ad !important;
+}
+
+/* Keep both action buttons aligned to the right */
+.review-actions {
+  display: flex !important;
+  justify-content: flex-end !important;
+  align-items: center !important;
+  width: 100% !important;
+  gap: 10px !important;
+  margin-left: auto !important;
+}
+
+/* White Skip button in both themes */
+.review-actions .review-skip-button {
+  background: #ffffff !important;
+  color: #26382c !important;
+  border: 1px solid #dce2da !important;
+  font-size: 13px !important;
+  font-weight: 600 !important;
+  padding: 10px 17px !important;
+  border-radius: 8px !important;
+}
+
+.review-actions .review-skip-button:hover {
+  background: #edf1eb !important;
+}
+
+/* Preserve Submit review button position and sizing */
+.review-actions .primary-button {
+  margin: 0 !important;
+  align-self: auto !important;
+  font-size: 13px !important;
+}
+
+:root[data-theme="dark"] .review-stars .star.active {
+  color: #9abd9e;
+}
 
 
 

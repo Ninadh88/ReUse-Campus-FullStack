@@ -80,19 +80,21 @@ router.patch('/preferences', async (req, res, next) => {
 
 // Get the signed-in user's notifications
 router.get('/', async (req, res, next) => {
-  try {
-    const notifications = await prisma.notification.findMany({
+    try {
+      const [notifications, unreadCount] = await Promise.all([
+    prisma.notification.findMany({
       where: { userId: req.user.sub },
       orderBy: { createdAt: 'desc' },
       take: 50
-    });
+    }),
 
-    const unreadCount = await prisma.notification.count({
+    prisma.notification.count({
       where: {
         userId: req.user.sub,
         isRead: false
       }
-    });
+    })
+  ]);
 
     res.json({ notifications, unreadCount });
   } catch (error) {

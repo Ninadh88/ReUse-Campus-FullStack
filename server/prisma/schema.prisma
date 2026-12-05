@@ -93,6 +93,8 @@ model User {
   studyYear  Int?
   bio        String?
   avatarUrl  String?
+  branch    String?
+  showPhone Boolean @default(false)
 
   receiveRequestNotifications     Boolean @default(true)
   receivePickupNotifications      Boolean @default(true)

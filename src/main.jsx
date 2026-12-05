@@ -69,6 +69,7 @@ function App() {
   const [token,setToken] = useState(()=>localStorage.getItem("reuse-token") || "");
   const [user,setUser] = useState(()=>{try{return JSON.parse(localStorage.getItem("reuse-user"))}catch{return null}});
   const [authMode,setAuthMode] = useState("login");
+  const [profileSetupOpen, setProfileSetupOpen] = useState(false);
   const [items,setItems] = useState([]);
   const [favorites, setFavorites] = useState([]);
   const [savedSearches, setSavedSearches] = useState([]);
@@ -386,10 +387,42 @@ const load = async (authToken = token) => {
   localStorage.setItem("reuse-preferred-pickup", preferredPickup);
 }, [displayPreferences, preferredPickup]);
   const logout = () => {localStorage.removeItem("reuse-token");localStorage.removeItem("reuse-user");setToken("");setUser(null);setItems([]);setFavorites([]);setRequests({sent:[],received:[]});setDashboard(null);setActive("Explore");notify("You have been logged out.");};
+  const completeProfileSetup = async (profileData) => {
+    const result = await api("/api/auth/profile", {
+      method: "PATCH",
+      token,
+      body: profileData
+    });
+    setUser(result.user);
+    localStorage.setItem("reuse-user", JSON.stringify(result.user));
+    setProfileSetupOpen(false);
+    notify("Your profile has been saved.");
+  };
+
+  const skipProfileSetup = () => {
+    setProfileSetupOpen(false);
+    notify("You can complete your profile anytime from your account settings.");
+  };
+
   const authenticate = async (payload) => {
     setBusy(true);setError("");
-    try {const result=await api(`/api/auth/${authMode==="login"?"login":"register"}`,{method:"POST",body:JSON.stringify(payload)});
-      localStorage.setItem("reuse-token",result.token);localStorage.setItem("reuse-user",JSON.stringify(result.user));setToken(result.token);setUser(result.user);notify(authMode==="login"?"Welcome back!":"Your account has been created.");}
+    try {
+      const registering = authMode === "register";
+      const result = await api(`/api/auth/${registering ? "register" : "login"}`, {
+        method: "POST",
+        body: JSON.stringify(payload)
+      });
+      localStorage.setItem("reuse-token", result.token);
+      localStorage.setItem("reuse-user", JSON.stringify(result.user));
+      setToken(result.token);
+      setUser(result.user);
+      if (registering) {
+        setProfileSetupOpen(true);
+        notify("Your account has been created.");
+      } else {
+        notify("Welcome back!");
+      }
+    }
     catch(e){setError(e.message);}finally{setBusy(false);}
   };
   const addItem = async (data) => {
@@ -695,7 +728,12 @@ const submitReport = async (data) => {
   {name:"Saved Searches",icon:Bookmark},
   {name:"Dashboard",icon:LayoutDashboard}
 ];
-  if(!token || !user) return <AuthScreen mode={authMode} setMode={m=>{setAuthMode(m);setError("");}} onSubmit={authenticate} busy={busy} error={error}/>;
+  if (!token || !user) {
+    return <AuthScreen mode={authMode} setMode={m=>{setAuthMode(m);setError("");}} onSubmit={authenticate} busy={busy} error={error}/>;
+  }
+  if (profileSetupOpen) {
+    return <ProfileSetupScreen user={user} onSave={completeProfileSetup} onSkip={skipProfileSetup}/>;
+  }
   return <div className="app-shell">
 
 <aside className={`sidebar ${mobileMenu ? "sidebar-open" : ""}`}>
@@ -1367,12 +1405,6 @@ function SettingsPage({preferences,
           icon: "settings",
           action: "preferences",
         },
-        {
-          title: "Replay Onboarding Guide",
-          description: "Take the product tour again.",
-          icon: "book",
-          action: "onboarding",
-        },
       ],
     },
     {
@@ -2017,6 +2049,391 @@ function SettingsPage({preferences,
 
 
 
+function ProfileSetupScreen({ user, onSave, onSkip }) {
+  const [phone, setPhone] = useState(user.phone || "");
+  const [department, setDepartment] = useState(user.department || "");
+  const [branch, setBranch] = useState(user.branch || "");
+  const [studyYear, setStudyYear] = useState(user.studyYear ? String(user.studyYear) : "");
+  const [bio, setBio] = useState(user.bio || "");
+  const [showPhone, setShowPhone] = useState(Boolean(user.showPhone));
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+
+  const handleSubmit = async (event) => {
+    event.preventDefault();
+    setSaving(true);
+    setError("");
+    try {
+      const formData = new FormData();
+      formData.append("name", user.name || "");
+      formData.append("phone", phone.trim());
+      formData.append("department", department.trim());
+      formData.append("branch", branch.trim());
+      formData.append("studyYear", studyYear);
+      formData.append("bio", bio.trim());
+      formData.append("showPhone", String(showPhone));
+      await onSave(formData);
+    } catch (err) {
+      setError(err.message || "Could not save your profile. Please try again.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  
+  return (
+    <div className="profile-setup-layout">
+      <style>{`
+        .profile-setup-layout {
+          min-height: 100vh;
+          width: 100%;
+          box-sizing: border-box;
+          padding: 48px 6%;
+          display: grid;
+          grid-template-columns: minmax(0, 0.9fr) minmax(0, 1fr);
+          align-items: center;
+          justify-content: center;
+          gap: 64px;
+          background: #f7f8f3;
+        }
+
+        .profile-setup-brand {
+          max-width: 460px;
+          width: 100%;
+          margin: auto;
+        }
+
+        .profile-brand-logo {
+          display: flex;
+          align-items: center;
+          gap: 11px;
+          margin-bottom: 64px;
+        }
+
+        .profile-brand-mark {
+          width: 43px;
+          height: 43px;
+          display: grid;
+          place-items: center;
+          border-radius: 13px;
+          background: #285d46;
+          color: white;
+        }
+
+        .profile-brand-name strong {
+          display: block;
+          font-size: 21px;
+          color: #263c30;
+          letter-spacing: -0.8px;
+        }
+
+        .profile-brand-name strong span {
+          color: #648a6d;
+        }
+
+        .profile-brand-name small {
+          display: block;
+          margin-top: 3px;
+          font-size: 9px;
+          letter-spacing: 1.7px;
+          color: #879087;
+        }
+
+        .profile-setup-copy .eyebrow {
+          margin-bottom: 18px;
+        }
+
+        .profile-setup-copy h1 {
+          font-size: clamp(38px, 4vw, 54px);
+          line-height: 1.12;
+          letter-spacing: -2px;
+          color: #263c30;
+          margin: 0 0 20px;
+        }
+
+        .profile-setup-copy h1 i {
+          color: #648a6d;
+          font-weight: 500;
+        }
+
+        .profile-setup-copy > p {
+          max-width: 390px;
+          font-size: 15px;
+          line-height: 1.8;
+          color: #788078;
+        }
+
+        .profile-setup-art {
+          position: relative;
+          height: 220px;
+          margin: 38px 0 30px;
+          border-radius: 24px;
+          overflow: hidden;
+          background: #e8eee3;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+        }
+
+        .profile-art-circle {
+          position: absolute;
+          width: 180px;
+          height: 180px;
+          border-radius: 50%;
+          background: #d5e2d0;
+        }
+
+        .profile-art-items {
+          position: relative;
+          display: flex;
+          align-items: center;
+          gap: 18px;
+          font-size: 43px;
+        }
+
+        .profile-art-items span {
+          width: 76px;
+          height: 76px;
+          display: grid;
+          place-items: center;
+          border-radius: 22px;
+          background: rgba(255,255,255,0.85);
+          box-shadow: 0 8px 25px rgba(39,75,52,0.08);
+          transform: rotate(-5deg);
+        }
+
+        .profile-art-items span:nth-child(2) {
+          transform: translateY(-18px) rotate(5deg);
+        }
+
+        .profile-art-items span:nth-child(3) {
+          transform: rotate(-3deg);
+        }
+
+        .profile-setup-foot {
+          font-size: 10px;
+          letter-spacing: 2px;
+          color: #879087;
+          font-weight: 600;
+        }
+
+        .profile-setup-form-wrap {
+          width: 100%;
+          display: flex;
+          justify-content: center;
+        }
+
+        .profile-setup-form-wrap .auth-card {
+          width: min(100%, 560px);
+          box-sizing: border-box;
+        }
+
+        @media (max-width: 850px) {
+          .profile-setup-layout {
+            grid-template-columns: 1fr;
+            padding: 32px 20px;
+            gap: 20px;
+          }
+
+          .profile-setup-brand {
+            display: none;
+          }
+
+          .profile-setup-form-wrap .auth-card {
+            width: min(100%, 560px);
+          }
+        }
+
+        @media (max-width: 480px) {
+          .profile-setup-layout {
+            padding: 20px 14px;
+          }
+        }
+      `}</style>
+
+      <section className="profile-setup-brand">
+        <div className="profile-brand-logo">
+          <div className="profile-brand-mark">
+            <Leaf size={23} />
+          </div>
+          <div className="profile-brand-name">
+            <strong>reuse<span>campus</span></strong>
+            <small>THE CAMPUS MARKETPLACE</small>
+          </div>
+        </div>
+
+        <div className="profile-setup-copy">
+          <div className="eyebrow muted">
+            A BETTER WAY TO SHARE ON CAMPUS
+          </div>
+
+          <h1>
+            Your campus.<br />
+            <i>Your community.</i>
+          </h1>
+
+          <p>
+            Connect with fellow students, discover useful things
+            and give your belongings a second life.
+          </p>
+
+          <div className="profile-setup-art">
+            <div className="profile-art-circle" />
+            <div className="profile-art-items">
+              <span>📚</span>
+              <span>🌱</span>
+              <span>💡</span>
+            </div>
+          </div>
+
+          <div className="profile-setup-foot">
+            BUY LESS · WASTE LESS · SHARE MORE
+          </div>
+        </div>
+      </section>
+
+      <div className="profile-setup-form-wrap">
+        <form className="auth-card" onSubmit={handleSubmit}>
+          <div className="eyebrow muted">
+            ONE LAST STEP · OPTIONAL
+          </div>
+
+          <h2>Complete your <i>profile.</i></h2>
+
+          <p>
+            Help other students recognise their campus community.
+            You can skip this and add the details later.
+          </p>
+
+          <label className="field">
+            <span>Department</span>
+            <input
+              maxLength={80}
+              value={department}
+              onChange={e => setDepartment(e.target.value)}
+              placeholder="e.g. Engineering"
+            />
+          </label>
+
+          <label className="field">
+            <span>Branch / Specialisation</span>
+            <input
+              maxLength={100}
+              value={branch}
+              onChange={e => setBranch(e.target.value)}
+              placeholder="e.g. CSE - AI & Future Technologies"
+            />
+          </label>
+
+          <label className="field">
+            <span>Study year</span>
+            <select
+              value={studyYear}
+              onChange={e => setStudyYear(e.target.value)}
+            >
+              <option value="">Select year (optional)</option>
+              <option value="1">1st Year</option>
+              <option value="2">2nd Year</option>
+              <option value="3">3rd Year</option>
+              <option value="4">4th Year</option>
+            </select>
+          </label>
+
+          <label className="field">
+            <span>Phone number (optional)</span>
+            <input
+              type="tel"
+              maxLength={20}
+              value={phone}
+              onChange={e => setPhone(e.target.value)}
+              placeholder="Your phone number"
+            />
+          </label>
+
+          <label className="field">
+            <span>About me (optional)</span>
+            <textarea
+              rows={3}
+              maxLength={300}
+              value={bio}
+              onChange={e => setBio(e.target.value)}
+              placeholder="A little about yourself..."
+            />
+          </label>
+
+          <label
+            className="field"
+            style={{
+              display: "flex",
+              flexDirection: "row",
+              alignItems: "flex-start",
+              gap: 10
+            }}
+          >
+            <input
+              type="checkbox"
+              checked={showPhone}
+              onChange={e => setShowPhone(e.target.checked)}
+              style={{ width: 16, marginTop: 3 }}
+            />
+            <span>Allow other students to see my phone number</span>
+          </label>
+
+          <small className="upload-hint">
+            Your phone number stays private unless you turn this on.
+            You can change this preference later.
+          </small>
+
+          {error && <div className="auth-error">{error}</div>}
+
+          <button
+            className="primary-button auth-submit"
+            disabled={saving}
+            type="submit"
+          >
+            {saving ? "Saving…" : "Save and continue"}
+            <ArrowUpRight size={16} />
+          </button>
+
+          <button
+            type="button"
+            onClick={onSkip}
+            disabled={saving}
+            style={{
+              width: "100%",
+              marginTop: 12,
+              padding: "13px 18px",
+              background: "transparent",
+              color: "#64736a",
+              border: "1px solid #dce3dc",
+              borderRadius: "10px",
+              fontSize: "13px",
+              fontWeight: 600,
+              fontFamily: "inherit",
+              cursor: saving ? "not-allowed" : "pointer",
+              transition: "all 0.2s ease"
+            }}
+            onMouseEnter={e => {
+              e.currentTarget.style.background = "#f1f5ef";
+              e.currentTarget.style.borderColor = "#a9bba9";
+              e.currentTarget.style.color = "#285d46";
+            }}
+            onMouseLeave={e => {
+              e.currentTarget.style.background = "transparent";
+              e.currentTarget.style.borderColor = "#dce3dc";
+              e.currentTarget.style.color = "#64736a";
+            }}
+          >
+            Skip for now
+          </button>
+        </form>
+      </div>
+    </div>
+  );
+
+}
+
+
 function AuthScreen({mode,setMode,onSubmit,busy,error}) {
   const [form,setForm]=useState({name:"",email:"",password:""});
   const update=(k,v)=>setForm(x=>({...x,[k]:v}));
@@ -2432,7 +2849,10 @@ const PICKUP_LOCATIONS = [
   "Vedavathi Hostel",
   "Saraswathi Hostel",
   "Krishna Hostel",
-  "Kaveri Hostel"
+  "Kaveri Hostel",
+  "Yamuna Hostel",
+  "Godavari Hostel",
+  "Narmada Hostel"
 ];
 
 
@@ -2442,6 +2862,7 @@ function MyRequests({ requests, onChange, userId, token, notify, onRequestsRefre
   const [reviewForms, setReviewForms] = useState({});
   const [submittingId, setSubmittingId] = useState("");
   const [reviewError, setReviewError] = useState("");
+  const [skippedReviewIds, setSkippedReviewIds] = useState([]);
 
   const [pickupForms, setPickupForms] = useState({});
   const [pickupFormOpen, setPickupFormOpen] = useState({});
@@ -3161,7 +3582,9 @@ const confirmPickupHandover = async requestId => {
                     </button>
                 )}
 
-                {canReview && !alreadyReviewed && (
+                {canReview &&
+                  !alreadyReviewed &&
+                  !skippedReviewIds.includes(r.id) && (
                     <div className="review-form">
                       <strong>Rate your experience</strong>
 
@@ -3171,6 +3594,8 @@ const confirmPickupHandover = async requestId => {
                             type="button"
                             key={star}
                             className={star <= form.rating ? "star active" : "star"}
+                            aria-label={`${star} star${star > 1 ? "s" : ""}`}
+                            aria-pressed={star === form.rating}
                             onClick={() =>
                               setReviewForms(prev => ({
                                 ...prev,
@@ -3198,13 +3623,26 @@ const confirmPickupHandover = async requestId => {
                         }
                       />
 
-                      <button
-                        className="primary-button"
-                        disabled={submittingId === r.id}
-                        onClick={() => submitReview(r.id)}
-                      >
-                        {submittingId === r.id ? "Submitting..." : "Submit review"}
-                      </button>
+                      <div className="review-actions">
+                        <button
+                          type="button"
+                          className="review-skip-button"
+                          disabled={submittingId === r.id}
+                          onClick={() =>
+                            setSkippedReviewIds(prev => [...prev, r.id])
+                          }
+                        >
+                          Skip
+                        </button>
+
+                        <button
+                          className="primary-button"
+                          disabled={submittingId === r.id}
+                          onClick={() => submitReview(r.id)}
+                        >
+                          {submittingId === r.id ? "Submitting..." : "Submit review"}
+                        </button>
+                      </div>
                     </div>
                   )}
               </div>
@@ -7159,6 +7597,8 @@ function ProfileModal({ user, mode, onClose, onSave, onPasswordChange }) {
   const [name, setName] = useState(user.name || "");
   const [phone, setPhone] = useState(user.phone || "");
   const [department, setDepartment] = useState(user.department || "");
+  const [branch, setBranch] = useState(user.branch || "");
+  const [showPhone, setShowPhone] = useState(Boolean(user.showPhone));
   const [studyYear, setStudyYear] = useState(user.studyYear || "");
   const [bio, setBio] = useState(user.bio || "");
   const [avatarUrl, setAvatarUrl] = useState(user.avatarUrl || "");
@@ -7200,6 +7640,8 @@ function ProfileModal({ user, mode, onClose, onSave, onPasswordChange }) {
       formData.append("name", name.trim());
       formData.append("phone", phone.trim());
       formData.append("department", department.trim());
+      formData.append("branch", branch.trim());
+      formData.append("showPhone", String(showPhone));
       formData.append("studyYear", studyYear || "");
       formData.append("bio", bio.trim());
 
@@ -7302,13 +7744,33 @@ function ProfileModal({ user, mode, onClose, onSave, onPasswordChange }) {
                 />
               </label>
 
+              <label className="field full" style={{ display: "flex", flexDirection: "row", alignItems: "center", gap: 10 }}>
+                <input
+                  type="checkbox"
+                  checked={showPhone}
+                  onChange={(e) => setShowPhone(e.target.checked)}
+                  style={{ width: 16 }}
+                />
+                <span>Allow other students to see my phone number</span>
+              </label>
+
               <label className="field">
                 Department
                 <input
                   maxLength={80}
                   value={department}
                   onChange={(e) => setDepartment(e.target.value)}
-                  placeholder="e.g. CSE - AIFT"
+                  placeholder="e.g. Engineering"
+                />
+              </label>
+
+              <label className="field">
+                Branch / Specialisation
+                <input
+                  maxLength={100}
+                  value={branch}
+                  onChange={(e) => setBranch(e.target.value)}
+                  placeholder="e.g. CSE - AI & Future Technologies"
                 />
               </label>
 
@@ -7647,3 +8109,4 @@ createRoot(document.getElementById("root")).render(
     <App />
   </BrowserRouter>
 );
+
