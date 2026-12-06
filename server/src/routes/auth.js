@@ -295,5 +295,51 @@ router.patch('/password', requireAuth, async (req, res, next) => {
     next(error);
   }
 });
+// DELETE /api/auth/me — permanently delete the authenticated user's account.
+router.delete('/me', requireAuth, async (req, res, next) => {
+  try {
+    const parsed = z.object({
+      password: z.string().min(1).max(72)
+    }).safeParse(req.body);
+
+    if (!parsed.success) {
+      return res.status(400).json({ error: 'Enter your current password to delete your account.' });
+    }
+
+    await prisma.$transaction(async (tx) => {
+      const user = await tx.user.findUnique({
+        where: { id: req.user.sub },
+        select: { id: true, role: true, isSuspended: true, passwordHash: true }
+      });
+
+      if (!user || !(await bcrypt.compare(parsed.data.password, user.passwordHash))) {
+        const error = new Error('Current password is incorrect.');
+        error.status = 400;
+        throw error;
+      }
+
+      if (user.role === 'ADMIN' && !user.isSuspended) {
+        const activeAdmins = await tx.user.count({
+          where: { role: 'ADMIN', isSuspended: false }
+        });
+        if (activeAdmins <= 1) {
+          const error = new Error('You cannot delete the last active administrator. Promote another administrator first.');
+          error.status = 400;
+          throw error;
+        }
+      }
+
+      await tx.user.delete({ where: { id: user.id } });
+    }, { isolationLevel: 'Serializable' });
+
+    return res.status(200).json({ message: 'Account deleted successfully.' });
+  } catch (error) {
+    if (error.code === 'P2034') {
+      return res.status(409).json({ error: 'Another account change happened at the same time. Please try again.' });
+    }
+    if (error.status) return res.status(error.status).json({ error: error.message });
+    next(error);
+  }
+});
 
 export default router;

@@ -515,6 +515,17 @@ const updateProfile = async (profileData) => {
 
 
 
+const deleteOwnAccount = async (password) => {
+  await api("/api/auth/me", {
+    method: "DELETE",
+    token,
+    body: JSON.stringify({ password }),
+  });
+  setProfileModal(null);
+  logout();
+  notify("Your account has been permanently deleted.");
+};
+
 const updatePassword = async (currentPassword, newPassword) => {
   try {
     await api("/api/auth/password", {
@@ -1300,6 +1311,7 @@ const submitReport = async (data) => {
     onClose={() => setProfileModal(null)}
     onSave={updateProfile}
     onPasswordChange={updatePassword}
+    onDeleteAccount={deleteOwnAccount}
   />
 )}
 {reportTarget && (
@@ -2859,6 +2871,7 @@ const PICKUP_LOCATIONS = [
 
 function MyRequests({ requests, onChange, userId, token, notify, onRequestsRefresh,  preferredPickup }) {
   const [reviewedIds, setReviewedIds] = useState([]);
+  const [reviewStatusLoading, setReviewStatusLoading] = useState(true);
   const [reviewForms, setReviewForms] = useState({});
   const [submittingId, setSubmittingId] = useState("");
   const [reviewError, setReviewError] = useState("");
@@ -2926,37 +2939,67 @@ function MyRequests({ requests, onChange, userId, token, notify, onRequestsRefre
     r.dueDate &&
     new Date(r.dueDate) < new Date();
 
-  useEffect(() => {
-    const completedRequests = (requests.sent || []).filter(
-      r => ["COMPLETED", "RETURNED"].includes(r.status)
-    );
+  
+const completedRequests = (requests.sent || []).filter(
+  r => ["COMPLETED", "RETURNED"].includes(r.status)
+);
 
-    const sellerIds = [
-      ...new Set(
-        completedRequests
-          .map(r => r.ownerId || r.owner?.id)
-          .filter(Boolean)
-      )
-    ];
+const reviewLookupKey = completedRequests
+  .map(r => `${r.id}:${r.ownerId || r.owner?.id || ""}`)
+  .sort()
+  .join("|");
 
-    if (!sellerIds.length) {
-      setReviewedIds([]);
-      return;
-    }
+useEffect(() => {
+  let cancelled = false;
 
-    Promise.all(
-      sellerIds.map(sellerId =>
-        api(`/api/reviews/seller/${sellerId}`, { token })
-      )
+  const completed = (requests.sent || []).filter(
+    r => ["COMPLETED", "RETURNED"].includes(r.status)
+  );
+
+  const sellerIds = [
+    ...new Set(
+      completed
+        .map(r => r.ownerId || r.owner?.id)
+        .filter(Boolean)
     )
-      .then(results => {
-        const ids = results.flatMap(result =>
-          (result.reviews || []).map(review => review.requestId)
-        );
-        setReviewedIds(ids);
-      })
-      .catch(error => console.error("Could not load reviews:", error));
-  }, [requests, token]);
+  ];
+
+  if (!sellerIds.length) {
+    setReviewedIds([]);
+    setReviewStatusLoading(false);
+    return;
+  }
+
+  setReviewStatusLoading(true);
+
+  Promise.all(
+    sellerIds.map(sellerId =>
+      api(`/api/reviews/seller/${sellerId}`, { token })
+    )
+  )
+    .then(results => {
+      if (cancelled) return;
+
+      const ids = results.flatMap(result =>
+        (result.reviews || []).map(review => review.requestId)
+      );
+
+      setReviewedIds(ids);
+    })
+    .catch(error => {
+      console.error("Could not load reviews:", error);
+    })
+    .finally(() => {
+      if (!cancelled) {
+        setReviewStatusLoading(false);
+      }
+    });
+
+  return () => {
+    cancelled = true;
+  };
+}, [reviewLookupKey, token]);
+
 
   const submitReview = async requestId => {
     const form = reviewForms[requestId] || {
@@ -3583,6 +3626,7 @@ const confirmPickupHandover = async requestId => {
                 )}
 
                 {canReview &&
+                  !reviewStatusLoading &&
                   !alreadyReviewed &&
                   !skippedReviewIds.includes(r.id) && (
                     <div className="review-form">
@@ -3783,6 +3827,35 @@ function AdminUserManagement({ token, currentUser, onNotify }) {
 
       await loadUsers();
       await openUserDetails(target.id);
+    } catch (err) {
+      onNotify(err.message);
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const handleDeleteUser = async (target) => {
+    if (target.id === currentUser.id) {
+      onNotify("You cannot delete your own admin account here.");
+      return;
+    }
+
+    const confirmation = window.prompt(
+      `Permanently delete ${target.name} (${target.email})?
+
+Type DELETE to confirm. This cannot be undone.`
+    );
+    if (confirmation !== "DELETE") return;
+
+    try {
+      setActionLoading(true);
+      await api(`/api/admin/users/${target.id}`, {
+        method: "DELETE",
+        token,
+      });
+      setSelectedUser(null);
+      onNotify(`${target.name}'s account was permanently deleted.`);
+      await loadUsers();
     } catch (err) {
       onNotify(err.message);
     } finally {
@@ -4400,6 +4473,14 @@ const dangerButtonStyle = {
                   {selectedUser.role === "ADMIN"
                     ? "Demote to student"
                     : "Promote to admin"}
+                </button>
+
+                <button
+                  style={dangerButtonStyle}
+                  disabled={actionLoading || selectedUser.id === currentUser.id}
+                  onClick={() => handleDeleteUser(selectedUser)}
+                >
+                  Permanently delete user
                 </button>
               </div>
             </>
@@ -7593,7 +7674,7 @@ function DetailModal({
 
 
 
-function ProfileModal({ user, mode, onClose, onSave, onPasswordChange }) {
+function ProfileModal({ user, mode, onClose, onSave, onPasswordChange, onDeleteAccount }) {
   const [name, setName] = useState(user.name || "");
   const [phone, setPhone] = useState(user.phone || "");
   const [department, setDepartment] = useState(user.department || "");
@@ -7611,6 +7692,8 @@ function ProfileModal({ user, mode, onClose, onSave, onPasswordChange }) {
 
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
+  const [deletePassword, setDeletePassword] = useState("");
+  const [deleting, setDeleting] = useState(false);
 
   const isPassword = mode === "password";
 
@@ -7921,6 +8004,51 @@ function ProfileModal({ user, mode, onClose, onSave, onPasswordChange }) {
                   : "Save changes"}
             </button>
           </div>
+
+          {!isPassword && (
+            <section className="field full" style={{
+              marginTop: 22,
+              padding: 14,
+              border: "1px solid #F2CACA",
+              borderRadius: 10,
+              background: "rgba(180,35,24,0.04)",
+            }}>
+              <strong style={{ color: "#B42318" }}>Delete your account</strong>
+              <p className="upload-hint" style={{ margin: "7px 0 12px" }}>
+                This permanently deletes your account and associated marketplace data. This action cannot be undone.
+              </p>
+              <label className="field">
+                Confirm your current password
+                <input
+                  type="password"
+                  autoComplete="current-password"
+                  value={deletePassword}
+                  onChange={(e) => setDeletePassword(e.target.value)}
+                  placeholder="Enter your password to continue"
+                />
+              </label>
+              <button
+                type="button"
+                className="secondary-button"
+                disabled={deleting || !deletePassword}
+                style={{ marginTop: 10, color: "#B42318", borderColor: "#E7A7A7" }}
+                onClick={async () => {
+                  if (!window.confirm("Permanently delete your ReUse Campus account? This cannot be undone.")) return;
+                  setError("");
+                  setDeleting(true);
+                  try {
+                    await onDeleteAccount(deletePassword);
+                  } catch (err) {
+                    setError(err.message || "Could not delete your account.");
+                  } finally {
+                    setDeleting(false);
+                  }
+                }}
+              >
+                {deleting ? "Deleting account..." : "Permanently delete my account"}
+              </button>
+            </section>
+          )}
         </form>
       </div>
     </div>

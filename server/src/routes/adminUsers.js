@@ -345,6 +345,48 @@ router.patch('/:id/role', async (req, res, next) => {
     next(error);
   }
 });
+// DELETE /api/admin/users/:id — permanently delete another user's account.
+router.delete('/:id', async (req, res, next) => {
+  try {
+    if (req.params.id === req.user.sub) {
+      return res.status(400).json({ error: 'You cannot delete your own account from admin user management.' });
+    }
+
+    await prisma.$transaction(async (tx) => {
+      const target = await tx.user.findUnique({
+        where: { id: req.params.id },
+        select: { id: true, role: true, isSuspended: true }
+      });
+
+      if (!target) {
+        const error = new Error('User not found.');
+        error.status = 404;
+        throw error;
+      }
+
+      if (target.role === 'ADMIN' && !target.isSuspended) {
+        const activeAdmins = await tx.user.count({
+          where: { role: 'ADMIN', isSuspended: false }
+        });
+        if (activeAdmins <= 1) {
+          const error = new Error('You cannot delete the last active administrator.');
+          error.status = 400;
+          throw error;
+        }
+      }
+
+      await tx.user.delete({ where: { id: target.id } });
+    }, { isolationLevel: 'Serializable' });
+
+    return res.json({ message: 'User account deleted successfully.' });
+  } catch (error) {
+    if (error.code === 'P2034') {
+      return res.status(409).json({ error: 'Another account change happened at the same time. Please try again.' });
+    }
+    if (error.status) return res.status(error.status).json({ error: error.message });
+    next(error);
+  }
+});
 
 
 

@@ -308,14 +308,14 @@ model ReportAction {
   id String @id @default(cuid())
 
   reportId String
-  adminId  String
+  adminId  String?
 
   previousStatus ReportStatus
   newStatus      ReportStatus
   adminNote      String?      @db.VarChar(500)
 
   report Report @relation(fields: [reportId], references: [id], onDelete: Cascade)
-  admin  User   @relation("ReportActionAdmin", fields: [adminId], references: [id], onDelete: Restrict)
+  admin    User?  @relation("ReportActionAdmin", fields: [adminId], references: [id], onDelete: SetNull)
 
   createdAt DateTime @default(now())
 
@@ -326,12 +326,12 @@ model ReportAction {
 model ListingModerationAction {
   id      String  @id @default(cuid())
   itemId  String
-  adminId String
+  adminId String?
   action  String
   reason  String? @db.VarChar(500)
 
   item  Item @relation(fields: [itemId], references: [id], onDelete: Cascade)
-  admin User @relation("ListingModerationAdmin", fields: [adminId], references: [id], onDelete: Restrict)
+  admin   User?  @relation("ListingModerationAdmin", fields: [adminId], references: [id], onDelete: SetNull)
 
   createdAt DateTime @default(now())
 
